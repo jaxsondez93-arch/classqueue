@@ -7,11 +7,38 @@ chrome.storage.local.onChanged.addListener(({ snapshot }) => {
 
 const { snapshot } = await chrome.storage.local.get("snapshot");
 
-let progress = {};
-try {
-  progress = JSON.parse(localStorage.getItem("classqueue-progress")) ?? {};
-} catch {
-  localStorage.removeItem("classqueue-progress");
+const progressKey = "classqueue-progress";
+const progressPrefix = `${progressKey}:`;
+function storeLane(key, lane) {
+  const item = progressPrefix + key;
+  if (lane === "Next") localStorage.removeItem(item);
+  else localStorage.setItem(item, lane);
+}
+
+if (localStorage.getItem(progressKey) !== null) {
+  await navigator.locks.request(progressKey, () => {
+    let previous;
+    try {
+      previous = JSON.parse(localStorage.getItem(progressKey));
+    } catch {
+      localStorage.removeItem(progressKey);
+      return;
+    }
+    for (const key in previous) {
+      const lane = previous[key];
+      if (lane === "Working" || lane === "TurnedIn") storeLane(key, lane);
+    }
+    localStorage.removeItem(progressKey);
+  });
+}
+
+let progress = Object.create(null);
+for (let i = 0; i < localStorage.length; i++) {
+  const key = localStorage.key(i);
+  if (key?.startsWith(progressPrefix)) {
+    const lane = localStorage.getItem(key);
+    if (lane !== null) progress[key.slice(progressPrefix.length)] = lane;
+  }
 }
 const focusedCourse = localStorage.getItem("classqueue-focus");
 const targets = {};
@@ -29,16 +56,25 @@ globalThis.saveTarget = (scope, target) => {
 globalThis.focusClassQueue = (scope) => scope
   ? localStorage.setItem("classqueue-focus", scope)
   : localStorage.removeItem("classqueue-focus");
-globalThis.saveClassQueue = (next) => localStorage.setItem("classqueue-progress", next);
+globalThis.saveClassQueue = (next) => {
+  const updated = JSON.parse(next);
+  // Other windows may have moved items since this panel loaded.
+  for (const key in updated) {
+    if (updated[key] !== progress[key]) storeLane(key, updated[key]);
+  }
+  progress = updated;
+};
 function clearReport() {
   return navigator.locks.request(reportLock, { ifAvailable: true }, async lock => {
     if (!lock) return false;
     if (!confirm("Remove your saved grades, goals and checklist from this browser?")) return true;
-    localStorage.removeItem("classqueue-progress");
-    localStorage.removeItem("classqueue-focus");
-    for (const key of Object.keys(localStorage)) {
-      if (key.startsWith("classqueue-target:")) localStorage.removeItem(key);
-    }
+    await navigator.locks.request(progressKey, () => {
+      localStorage.removeItem(progressKey);
+      localStorage.removeItem("classqueue-focus");
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(progressPrefix) || key.startsWith("classqueue-target:")) localStorage.removeItem(key);
+      }
+    });
     await chrome.storage.session.remove(["notice", "reading", "syncId"]);
     await chrome.storage.local.remove("snapshot");
     return true;
