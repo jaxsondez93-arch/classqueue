@@ -71,11 +71,12 @@ async function syncGrades(tab, retry = false) {
     await setNotice("syncing");
     refreshAction(tab);
     const { snapshot: previous } = await chrome.storage.local.get("snapshot");
-    const pending = new Set(previous?.pending?.map(c => c.courseId));
-    const completed = retry && pending.size
-      ? previous.courses.map(c => c.courseId).filter(id => !pending.has(id)) : [];
+    const retryPlan = retry && previous?.pending?.length ? {
+      courses: previous.courses.map(c => c.courseId),
+      pending: previous.pending.map(c => c.courseId),
+    } : null;
     const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id }, func: collectReport, args: [gradesUrls, completed],
+      target: { tabId: tab.id }, func: collectReport, args: [gradesUrls, retryPlan],
     });
     if (!result?.snapshot) return await setNotice(result?.notice ?? "failed");
     if (!result.snapshot.courses.length) return await setNotice("failed");

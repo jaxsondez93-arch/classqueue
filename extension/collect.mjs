@@ -1,4 +1,4 @@
-export async function collectReport(gradesUrls, completedIds = []) {
+export async function collectReport(gradesUrls, retryPlan = null) {
   const staysOnGrades = () => gradesUrls.includes(`${location.origin}${location.pathname.replace(/\/$/, "")}`);
   if (!staysOnGrades()) return { notice: "noReport" };
 
@@ -166,8 +166,15 @@ export async function collectReport(gradesUrls, completedIds = []) {
   const assignments = new Map();
   const pending = [];
   const ids = Array.from(reports.keys());
-  const completed = new Set(completedIds);
-  const queue = ids.filter(id => !completed.has(id));
+  let queue = ids;
+  if (retryPlan) {
+    const missed = new Set(retryPlan.pending);
+    const saved = new Set(missed);
+    for (const id of retryPlan.courses) saved.add(id);
+    if (saved.size === ids.length && ids.every(id => saved.has(id))) {
+      queue = ids.filter(id => missed.has(id));
+    }
+  }
   try {
     for (const [index, courseId] of queue.entries()) {
       if (!staysOnGrades() || selectedStudent() !== student) return { notice: "selectStudent" };
