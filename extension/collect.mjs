@@ -1,4 +1,4 @@
-export async function collectReport(gradesUrls, retryPlan = null) {
+export async function collectReport(gradesUrls, retryPlan, syncId) {
   const staysOnGrades = () => gradesUrls.includes(`${location.origin}${location.pathname.replace(/\/$/, "")}`);
   if (!staysOnGrades()) return { notice: "noReport" };
 
@@ -8,6 +8,7 @@ export async function collectReport(gradesUrls, retryPlan = null) {
   const findVisible = (root, selector) => Array.from(root.querySelectorAll(selector)).find(visible);
   const panelSelector = '.detailsPanel:has([data-click-action="detailsPanel.close"])';
   let frame;
+  let interrupted = false;
   const panel = () => findVisible(frame.contentDocument, panelSelector);
   const reportLink = "a.progressReportBreakdownGradeMarkCode";
 
@@ -18,6 +19,7 @@ export async function collectReport(gradesUrls, retryPlan = null) {
       const deadline = Date.now() + (optional ? 6000 : 15000);
       function poll() {
         try {
+          if (interrupted) throw new Error("Sync interrupted");
           if (!staysOnGrades()) throw new Error("Left Skyward Grades");
           const value = read();
           if (value) resolve(value);
@@ -175,11 +177,17 @@ export async function collectReport(gradesUrls, retryPlan = null) {
       queue = ids.filter(id => missed.has(id));
     }
   }
+  const worker = chrome.runtime.connect({ name: "read-report" });
+  worker.onDisconnect.addListener(() => { interrupted = true; });
   try {
     for (const [index, courseId] of queue.entries()) {
+      if (interrupted) return { notice: "interrupted" };
       if (!staysOnGrades() || selectedStudent() !== student) return { notice: "selectStudent" };
       const { name, mark } = reports.get(courseId);
-      await chrome.runtime.sendMessage({ type: "readingClass", current: index + 1, total: queue.length });
+      const active = await chrome.runtime.sendMessage({
+        type: "readingClass", syncId, current: index + 1, total: queue.length,
+      });
+      if (!active) return { notice: "interrupted" };
       frame ??= openGradebook();
       let loaded = false;
       try {
@@ -209,6 +217,7 @@ export async function collectReport(gradesUrls, retryPlan = null) {
       snapshot: { courses, assignments: Array.from(assignments.values()), pending },
     };
   } finally {
+    worker.disconnect();
     frame?.remove();
   }
 }

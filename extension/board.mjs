@@ -36,7 +36,7 @@ async function clearReport() {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith("classqueue-target:")) localStorage.removeItem(key);
     }
-    await chrome.storage.session.remove(["notice", "reading"]);
+    await chrome.storage.session.remove(["notice", "reading", "syncId"]);
     await chrome.storage.local.remove("snapshot");
   }
 }

@@ -45,21 +45,43 @@ export function mountToolbar(snapshot, clearReport) {
   const instructions = "In Skyward, choose Home (the house icon), then Grading. Stay on the class list.";
   const missed = snapshot?.pending?.map(c => c.name).join(", ");
   let version = 0;
+  let syncWatch;
+  let lostSync;
+
+  function watchSync(busy, syncId) {
+    if (busy && syncWatch && syncWatch.syncId === syncId) return;
+    const previous = syncWatch;
+    syncWatch = undefined;
+    previous?.port.disconnect();
+    if (!busy) return;
+    const port = chrome.runtime.connect({ name: "sync-status" });
+    syncWatch = { port, syncId };
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      if (syncWatch?.port !== port) return;
+      syncWatch = undefined;
+      lostSync = syncId;
+      refreshToolbar();
+    });
+  }
 
   async function refresh() {
     const current = ++version;
-    const [[tab], { notice, reading }] = await Promise.all([
+    const [[tab], { notice, reading, syncId }] = await Promise.all([
       chrome.tabs.query({ currentWindow: true, active: true }),
-      chrome.storage.session.get(["notice", "reading"]),
+      chrome.storage.session.get(["notice", "reading", "syncId"]),
     ]);
     if (current !== version || !tab) return;
-    const busy = notice === "syncing";
+    const lost = notice === "syncing" && lostSync !== undefined && lostSync === syncId;
+    const busy = notice === "syncing" && !lost;
+    const interrupted = notice === "interrupted" || lost;
+    watchSync(busy, syncId);
     const ready = isGrades(tab.url);
     const skyward = tab.url?.startsWith(`${origin}/`);
     sync.disabled = syncAll.disabled = clear.disabled = busy;
     syncAll.hidden = !ready || !missed;
     sync.dataset.mode = busy || ready ? "sync" : "open";
-    const label = busy ? "Syncing" : ready ? (notice === "failed" || missed ? "Retry" : "Sync")
+    const label = busy ? "Syncing" : ready ? (interrupted || notice === "failed" || missed ? "Retry" : "Sync")
       : skyward ? "Find Grades" : "Open Skyward";
     sync.querySelector("span").textContent = label;
     sync.title = ready && !busy
@@ -68,6 +90,7 @@ export function mountToolbar(snapshot, clearReport) {
     feedback.dataset.busy = busy;
     feedback.textContent = busy
       ? `${reading ? `Reading class ${reading.current} of ${reading.total}` : "Finding classes"}. Keep Grades open.`
+      : interrupted ? `Sync was interrupted. ${snapshot ? "Saved grades kept. " : ""}Retry from Grades.`
       : notice === "failed" ? `Couldn't read ${missed || "Grades"}. ${snapshot ? "Saved grades kept. " : ""}Check your Skyward sign-in and retry.`
       : ready && notice === "selectStudent" ? "Select one student at the top of Grades, then sync again."
       : notice === "noReport" && ready ? "No reports found. Check the student and grading period, then sync again."
@@ -82,6 +105,7 @@ export function mountToolbar(snapshot, clearReport) {
   }
   sync.onclick = syncAll.onclick = async (event) => {
     const all = event.currentTarget === syncAll;
+    const previousLoss = lostSync;
     settings.hidden = true;
     options.setAttribute("aria-expanded", "false");
     sync.disabled = syncAll.disabled = true;
@@ -95,8 +119,12 @@ export function mountToolbar(snapshot, clearReport) {
       }
       await refresh();
     } catch {
-      sync.disabled = syncAll.disabled = false;
-      showError();
+      if (lostSync !== previousLoss) {
+        refreshToolbar();
+      } else {
+        sync.disabled = syncAll.disabled = false;
+        showError();
+      }
     }
   };
   options.onclick = () => {

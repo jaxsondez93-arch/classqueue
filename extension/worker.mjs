@@ -3,10 +3,10 @@ import { mergeReports } from "./reports.mjs";
 
 import { origin, gradesUrls, isGrades } from "./skyward.mjs";
 
-let syncingTab;
+let activeSync;
 
 async function updateAction({ id: tabId, url }) {
-  const busy = syncingTab === tabId;
+  const busy = activeSync?.tabId === tabId;
   const ready = isGrades(url);
   await Promise.all([
     chrome.action.setBadgeText({ tabId, text: busy ? "..." : ready ? "SYNC" : "" }),
@@ -40,35 +40,47 @@ function refreshTab(tabId) {
 
 chrome.action.onClicked.addListener(async (tab) => {
   await chrome.sidePanel.open({ windowId: tab.windowId });
-  if (syncingTab !== undefined) return;
+  if (activeSync) return;
   if (isGrades(tab.url)) await syncGrades(tab);
   else if (tab.url?.startsWith(`${origin}/`)) await setNotice("guidance");
   else await chrome.storage.session.remove("notice");
 });
 
+chrome.runtime.onConnect.addListener(async (port) => {
+  if (port.name !== "sync-status" || port.sender?.url !== chrome.runtime.getURL("index.html")) return;
+  const { notice } = await chrome.storage.session.get("notice");
+  if (notice === "syncing" && !activeSync) await setNotice("interrupted");
+});
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (message.type === "readingClass" && sender.tab && sender.tab.id === syncingTab) {
+  if (message.type === "readingClass") {
+    if (!activeSync || sender.tab?.id !== activeSync.tabId || message.syncId !== activeSync.id) {
+      respond(false);
+      return;
+    }
     const { current, total } = message;
     chrome.storage.session.set({ reading: { current, total } }).then(() => respond(true), () => respond(false));
     return true;
   }
   if (message.type === "sync" && sender.url === chrome.runtime.getURL("index.html")) {
-    chrome.tabs.get(message.tabId).then(async tab => {
-      if (tab.active && isGrades(tab.url) && syncingTab === undefined) await syncGrades(tab, message.retry);
+    chrome.tabs.get(message.tabId).then(tab => {
+      if (!tab.active || !isGrades(tab.url) || activeSync) return respond(false);
+      void syncGrades(tab, message.retry);
       respond(true);
     }).catch(() => respond(false));
     return true;
   }
 });
 
-function setNotice(notice) {
-  return chrome.storage.session.set({ notice, reading: null });
+function setNotice(notice, syncId = null) {
+  return chrome.storage.session.set({ notice, syncId, reading: null });
 }
 
 async function syncGrades(tab, retry = false) {
-  syncingTab = tab.id;
+  const syncId = crypto.randomUUID();
+  activeSync = { tabId: tab.id, id: syncId };
   try {
-    await setNotice("syncing");
+    await setNotice("syncing", syncId);
     refreshAction(tab);
     const { snapshot: previous } = await chrome.storage.local.get("snapshot");
     const retryPlan = retry && previous?.pending?.length ? {
@@ -76,7 +88,7 @@ async function syncGrades(tab, retry = false) {
       pending: previous.pending.map(c => c.courseId),
     } : null;
     const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id }, func: collectReport, args: [gradesUrls, retryPlan],
+      target: { tabId: tab.id }, func: collectReport, args: [gradesUrls, retryPlan, syncId],
     });
     if (!result?.snapshot) return await setNotice(result?.notice ?? "failed");
     if (!result.snapshot.courses.length) return await setNotice("failed");
@@ -89,7 +101,7 @@ async function syncGrades(tab, retry = false) {
   } catch {
     await setNotice("failed");
   } finally {
-    syncingTab = undefined;
+    activeSync = undefined;
     refreshTab(tab.id);
   }
 }
