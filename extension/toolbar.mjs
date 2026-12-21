@@ -132,7 +132,15 @@ export function mountToolbar(snapshot, clearReport) {
     options.setAttribute("aria-expanded", String(!settings.hidden));
   };
   clear.hidden = !snapshot;
-  clear.onclick = () => clearReport().catch(() => { feedback.textContent = "Could not clear this report."; });
+  clear.onclick = async () => {
+    try {
+      if (!await clearReport()) {
+        feedback.textContent = "Wait for the current sync or clear to finish, then try again.";
+      }
+    } catch {
+      feedback.textContent = "Could not clear this report.";
+    }
+  };
   const refreshToolbar = () => refresh().catch(showError);
   chrome.tabs.onActivated.addListener(refreshToolbar);
   chrome.tabs.onUpdated.addListener((_, change, tab) => {

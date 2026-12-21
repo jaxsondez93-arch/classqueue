@@ -1,5 +1,5 @@
 import { collectReport } from "./collect.mjs";
-import { mergeReports } from "./reports.mjs";
+import { mergeReports, reportLock } from "./reports.mjs";
 
 import { origin, gradesUrls, isGrades } from "./skyward.mjs";
 
@@ -41,7 +41,7 @@ function refreshTab(tabId) {
 chrome.action.onClicked.addListener(async (tab) => {
   await chrome.sidePanel.open({ windowId: tab.windowId });
   if (activeSync) return;
-  if (isGrades(tab.url)) await syncGrades(tab);
+  if (isGrades(tab.url)) await startSync(tab);
   else if (tab.url?.startsWith(`${origin}/`)) await setNotice("guidance");
   else await chrome.storage.session.remove("notice");
 });
@@ -65,8 +65,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.type === "sync" && sender.url === chrome.runtime.getURL("index.html")) {
     chrome.tabs.get(message.tabId).then(tab => {
       if (!tab.active || !isGrades(tab.url) || activeSync) return respond(false);
-      void syncGrades(tab, message.retry);
-      respond(true);
+      return startSync(tab, message.retry, respond);
     }).catch(() => respond(false));
     return true;
   }
@@ -74,6 +73,15 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 
 function setNotice(notice, syncId = null) {
   return chrome.storage.session.set({ notice, syncId, reading: null });
+}
+
+function startSync(tab, retry, respond) {
+  return navigator.locks.request(reportLock, { ifAvailable: true }, lock => {
+    if (!lock) return respond?.(false);
+    const completion = syncGrades(tab, retry);
+    respond?.(true);
+    return completion;
+  });
 }
 
 async function syncGrades(tab, retry = false) {

@@ -1,3 +1,5 @@
+export const reportLock = "classqueue-report";
+
 export function mergeReports({ ids, snapshot }, previous) {
   if (!previous || ids.length === snapshot.courses.length) return snapshot;
 

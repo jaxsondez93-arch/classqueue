@@ -1,3 +1,4 @@
+import { reportLock } from "./reports.mjs";
 import { mountToolbar } from "./toolbar.mjs";
 
 chrome.storage.local.onChanged.addListener(({ snapshot }) => {
@@ -29,8 +30,10 @@ globalThis.focusClassQueue = (scope) => scope
   ? localStorage.setItem("classqueue-focus", scope)
   : localStorage.removeItem("classqueue-focus");
 globalThis.saveClassQueue = (next) => localStorage.setItem("classqueue-progress", next);
-async function clearReport() {
-  if (confirm("Remove your saved grades, goals and checklist from this browser?")) {
+function clearReport() {
+  return navigator.locks.request(reportLock, { ifAvailable: true }, async lock => {
+    if (!lock) return false;
+    if (!confirm("Remove your saved grades, goals and checklist from this browser?")) return true;
     localStorage.removeItem("classqueue-progress");
     localStorage.removeItem("classqueue-focus");
     for (const key of Object.keys(localStorage)) {
@@ -38,7 +41,8 @@ async function clearReport() {
     }
     await chrome.storage.session.remove(["notice", "reading", "syncId"]);
     await chrome.storage.local.remove("snapshot");
-  }
+    return true;
+  });
 }
 
 mountToolbar(snapshot, clearReport);
