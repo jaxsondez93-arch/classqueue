@@ -37,6 +37,7 @@ async function openSkyward(tab) {
 
 export function mountToolbar(snapshot, clearReport) {
   const sync = document.getElementById("sync");
+  const syncAll = document.getElementById("sync-all");
   const feedback = document.getElementById("feedback");
   const settings = document.getElementById("settings");
   const clear = document.getElementById("clear");
@@ -55,12 +56,15 @@ export function mountToolbar(snapshot, clearReport) {
     const busy = notice === "syncing";
     const ready = isGrades(tab.url);
     const skyward = tab.url?.startsWith(`${origin}/`);
-    sync.disabled = clear.disabled = busy;
+    sync.disabled = syncAll.disabled = clear.disabled = busy;
+    syncAll.hidden = !ready || !missed;
     sync.dataset.mode = busy || ready ? "sync" : "open";
     const label = busy ? "Syncing" : ready ? (notice === "failed" || missed ? "Retry" : "Sync")
       : skyward ? "Find Grades" : "Open Skyward";
     sync.querySelector("span").textContent = label;
-    sync.title = ready ? "Sync all classes for the selected student" : label;
+    sync.title = ready && !busy
+      ? missed ? "Retry classes that didn't update" : "Sync all classes for the selected student"
+      : label;
     feedback.dataset.busy = busy;
     feedback.textContent = busy
       ? `${reading ? `Reading class ${reading.current} of ${reading.total}` : "Finding classes"}. Keep Grades open.`
@@ -76,21 +80,22 @@ export function mountToolbar(snapshot, clearReport) {
     feedback.dataset.busy = false;
     feedback.textContent = "Can't reach Skyward. Open Grading in Alpine Skyward and try again.";
   }
-  sync.onclick = async () => {
+  sync.onclick = syncAll.onclick = async (event) => {
+    const all = event.currentTarget === syncAll;
     settings.hidden = true;
     options.setAttribute("aria-expanded", "false");
-    sync.disabled = true;
+    sync.disabled = syncAll.disabled = true;
     try {
       const [tab] = await chrome.tabs.query({ currentWindow: true, active: true });
       if (isGrades(tab.url)) {
-        const accepted = await chrome.runtime.sendMessage({ type: "sync", tabId: tab.id, retry: Boolean(missed) });
+        const accepted = await chrome.runtime.sendMessage({ type: "sync", tabId: tab.id, retry: !all && Boolean(missed) });
         if (!accepted) throw new Error("Sync unavailable");
-      } else {
+      } else if (!all) {
         await openSkyward(tab);
       }
       await refresh();
     } catch {
-      sync.disabled = false;
+      sync.disabled = syncAll.disabled = false;
       showError();
     }
   };
