@@ -1,5 +1,5 @@
 use crate::model::{Assignment, Lane, Progress, actionable, display_points, lane, order_next};
-use crate::{Dashboard, INK, MINT, PAPER, SUBTLE, SURFACE, browser_call};
+use crate::{Dashboard, INK, MINT, PAPER, SUBTLE, SURFACE, browser_call, link};
 use nsh_base::button;
 use nsh_core::prelude::*;
 
@@ -51,7 +51,19 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard, show_cours
     });
     let mut section = view().gap_3();
     let lane_cards = &lanes[active as usize];
-    let mut cards = lane_cards.iter();
+    let missing = if active == Lane::Next {
+        lane_cards.iter().take_while(|entry| entry.missing).count()
+    } else {
+        0
+    };
+    let can_filter = missing > 0 && missing < lane_cards.len();
+    let filtered = can_filter && ui.missing_only.get();
+    let visible = if filtered {
+        &lane_cards[..missing]
+    } else {
+        lane_cards.as_slice()
+    };
+    let mut cards = visible.iter();
     if active != Lane::TurnedIn
         && let Some(first) = cards.next()
     {
@@ -73,7 +85,18 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard, show_cours
                 .child(controls(first, active, ui, true)),
         );
     }
-    section = section.child(view().flex_row().gap_2().child(tabs));
+    section = section
+        .child(view().flex_row().gap_2().child(tabs))
+        .child(can_filter.then(|| {
+            let label = if filtered {
+                format!("Show all work ({})", lane_cards.len())
+            } else {
+                format!("Show missing only ({missing})")
+            };
+            view()
+                .flex_row()
+                .child(link(label, move || ui.missing_only.set(!filtered)))
+        }));
     if lane_cards.is_empty() {
         section = section.child(
             text(match active {

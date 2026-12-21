@@ -25,6 +25,14 @@ test("the seven-class board preserves scores and checklist context while navigat
   assert.equal(await text("Linear equations makeup homework").count(), 0);
   await button("Back to work queue").click();
   await text("Linear equations makeup homework").waitFor();
+  await button("Show missing only (7)").click();
+  await text("Linear equations upcoming quiz").waitFor({ state: "hidden" });
+  for (const item of snapshot.assignments.filter(item => item.missing)) {
+    await text(item.title).waitFor();
+  }
+  await button("Show all work (20)").click();
+  await text("Linear equations upcoming quiz").waitFor();
+  await button("Show missing only (7)").click();
   // Shuffle the non-Algebra classes with a fixed seed, leaving the weighted Algebra plan for last.
   const order = [1, 2, 3, 4, 5, 6];
   let seed = 0xc1a55;
@@ -42,9 +50,12 @@ test("the seven-class board preserves scores and checklist context while navigat
     const missing = snapshot.assignments.find(item => item.courseId === courseId && item.missing);
     const other = snapshot.assignments.find(item => item.courseId !== courseId && item.missing);
     await text(missing.title).waitFor();
+    const upcoming = snapshot.assignments.find(item => item.key === `${courseId}-upcoming`);
+    await text(upcoming.title).waitFor();
     assert.equal(await text(other.title).count(), 0);
   }
 
+  await button("Show missing only (1)").click();
   await button("Start").first().click();
   await text("IN PROGRESS").waitFor();
   await button("Mark turned in").click();
@@ -62,6 +73,7 @@ test("the seven-class board preserves scores and checklist context while navigat
   await text("IN PROGRESS").waitFor();
   await button(/Do Next/).click();
   await text("Linear equations upcoming quiz").waitFor();
+  assert.equal(await button(/^Show (missing only|all work)/).count(), 0);
 
   await button("Grade plan").click();
   await fill("My goal (%)", "101");

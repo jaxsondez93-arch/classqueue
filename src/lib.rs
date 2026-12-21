@@ -30,6 +30,7 @@ struct Dashboard {
     reviewing: Signal<bool>,
     review_query: Signal<String>,
     lane: Signal<Option<Lane>>,
+    missing_only: Signal<bool>,
     progress: Signal<Progress>,
     error: Signal<bool>,
 }
@@ -45,6 +46,7 @@ impl Dashboard {
             self.reviewing.set(false);
             self.review_query.set(String::new());
             self.lane.set(None);
+            self.missing_only.set(false);
         }
     }
 }
@@ -72,6 +74,7 @@ pub fn App() -> impl IntoElement {
             reviewing: signal(false),
             review_query: signal(String::new()),
             lane: signal(None),
+            missing_only: signal(false),
             progress: signal(board.progress),
             error: signal(false),
         };
