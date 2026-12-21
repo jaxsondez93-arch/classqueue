@@ -44,6 +44,19 @@ export async function collectReport(gradesUrls, retryPlan, syncId) {
       ? { assignments: [], categories: [] } : null;
   }
 
+  const missingLabel = /^missing(?: assignment)?$/i;
+  const hasMissingLabel = (node) =>
+    missingLabel.test(node.getAttribute("title")?.trim() ?? "") ||
+    missingLabel.test(node.getAttribute("aria-label")?.trim() ?? "");
+
+  function isMarkedMissing(row) {
+    if (hasMissingLabel(row)) return true;
+    for (const node of row.querySelectorAll("[title], [aria-label]")) {
+      if (hasMissingLabel(node)) return true;
+    }
+    return false;
+  }
+
   function readAssignments(openPanel, course, courseId) {
     const grid = findVisible(openPanel, ".GradeBucketAssignmentsSegmentedInnerContainer .browse");
     if (!grid) return null;
@@ -82,8 +95,7 @@ export async function collectReport(gradesUrls, retryPlan, syncId) {
         if (!link?.dataset.assignmentId) continue;
         const title = label(cell);
         if (!title) continue;
-        const missing = Array.from(row.querySelectorAll("[title], [aria-label]"))
-          .some((node) => /^missing(?: assignment)?$/i.test((node.title || node.getAttribute("aria-label") || "").trim()));
+        const missing = isMarkedMissing(row);
         const key = JSON.stringify([link.dataset.studentSectionId || courseId, link.dataset.assignmentId]);
         assignments.push({ key, course, courseId, title, due: label(row.cells[due]), points: label(row.cells[points]), missing, category });
       }
