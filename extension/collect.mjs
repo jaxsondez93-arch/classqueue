@@ -39,19 +39,24 @@ export async function collectReport(gradesUrls, retryPlan, syncId) {
     await waitFor(() => !panel());
   }
 
+  function emptyAssignments(grid) {
+    return /^[ \t]*no (?:records to display|assignments(?: found| to display)?)\.?[ \t]*$/im.test(label(grid))
+      ? { assignments: [], categories: [] } : null;
+  }
+
   function readAssignments(openPanel, course, courseId) {
     const grid = findVisible(openPanel, ".GradeBucketAssignmentsSegmentedInnerContainer .browse");
     if (!grid) return null;
     const body = findVisible(grid, ".unlockedBrowseTable");
     const header = grid.querySelector(".unlockedHeaderTableRow");
-    if (!body || !header) return null;
+    if (!body || !header) return emptyAssignments(grid);
 
     // Skyward renders the unlocked grid's headers and rows in separate tables.
     const columns = Array.from(header.cells, (cell) => label(cell).toLowerCase());
     const description = columns.indexOf("description");
     const due = columns.indexOf("due date");
     const points = columns.indexOf("points earned");
-    if (description < 0 || due < 0) return null;
+    if (description < 0) return emptyAssignments(grid);
 
     const assignments = [];
     const categories = [];
@@ -83,8 +88,7 @@ export async function collectReport(gradesUrls, retryPlan, syncId) {
         assignments.push({ key, course, courseId, title, due: label(row.cells[due]), points: label(row.cells[points]), missing, category });
       }
     }
-    return assignments.length || categories.length || /\bno (?:records to display|assignments)\b/i.test(label(grid))
-      ? { assignments, categories } : null;
+    return assignments.length || categories.length ? { assignments, categories } : emptyAssignments(grid);
   }
 
   async function readWeights(openPanel, categories) {
