@@ -72,11 +72,13 @@ export async function collectReport(gradesUrls, completedIds = []) {
           continue;
         }
         const link = cell?.querySelector("a[data-assignment-id]");
-        if (!link?.dataset.assignmentId || !label(cell)) continue;
+        if (!link?.dataset.assignmentId) continue;
+        const title = label(cell);
+        if (!title) continue;
         const missing = Array.from(row.querySelectorAll("[title], [aria-label]"))
           .some((node) => /^missing(?: assignment)?$/i.test((node.title || node.getAttribute("aria-label") || "").trim()));
-        const key = JSON.stringify([link.dataset.studentSectionId ?? "", link.dataset.assignmentId]);
-        assignments.push({ key, course, courseId, title: label(cell), due: label(row.cells[due]), points: label(row.cells[points]), missing, category });
+        const key = JSON.stringify([link.dataset.studentSectionId || courseId, link.dataset.assignmentId]);
+        assignments.push({ key, course, courseId, title, due: label(row.cells[due]), points: label(row.cells[points]), missing, category });
       }
     }
     return assignments.length || categories.length || /\bno (?:records to display|assignments)\b/i.test(label(grid))
