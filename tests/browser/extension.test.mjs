@@ -9,10 +9,12 @@ const grades = "https://skyq.alpinedistrict.org/Student/Grading/StudentSection/F
 
 function gradebook(slow) {
   const classes = [
-    ["algebra", "Algebra", `<tr><td><a data-assignment-id="worksheet">Unscored worksheet</a></td><td>- / 10</td></tr>`],
+    ["algebra", "Algebra", `
+      <tr><td><a data-assignment-id="worksheet">Unscored worksheet</a></td><td>- / 10</td></tr>
+      <tr><td><a data-assignment-id="test">Algebra test</a></td><td>8 / 10</td></tr>`],
     ["geometry", "Geometry", `
       <tr aria-label="Missing assignment"><td><a data-assignment-id="quiz">Missing quiz</a></td><td>0 / 10</td></tr>
-      <tr aria-label="Not missing"><td><a data-assignment-id="project">Graded project</a></td><td>0 / 10</td></tr>`],
+      <tr aria-label="Not missing"><td><a data-assignment-id="project">Café project</a></td><td>0 / 10</td></tr>`],
   ];
   return `<!doctype html>
     <table><tbody>${classes.map(([id, name]) => {
@@ -56,7 +58,7 @@ test("the packaged extension keeps saved work through cancellation and clears it
 
   let slow = false;
   await context.route("https://skyq.alpinedistrict.org/**", route => route.request().url() === grades
-    ? route.fulfill({ contentType: "text/html", body: gradebook(slow) })
+    ? route.fulfill({ contentType: "text/html; charset=utf-8", body: gradebook(slow) })
     : route.abort());
   const skyward = context.pages()[0];
   await skyward.goto(grades);
@@ -73,9 +75,25 @@ test("the packaged extension keeps saved work through cancellation and clears it
   await panel.getByText("Missing quiz", { exact: true }).waitFor();
   await panel.getByText("Unscored worksheet", { exact: true }).waitFor();
   await panel.getByText("START HERE / MISSING", { exact: true }).waitFor();
-  assert.equal(await panel.getByText("Graded project", { exact: true }).count(), 0);
+  const project = panel.getByText("Café project", { exact: true });
+  const algebra = panel.getByText("Algebra test", { exact: true });
+  assert.equal(await project.count(), 0);
   await panel.getByRole("button", { name: "Review graded work" }).click();
-  await panel.getByText("Graded project", { exact: true }).waitFor();
+  await project.waitFor();
+  await algebra.waitFor();
+  const search = panel.getByRole("textbox", { name: "Search graded assignments" });
+  await search.fill("  CAFÉ  ");
+  await algebra.waitFor({ state: "hidden" });
+  await project.waitFor();
+  await panel.getByText("Missing quiz", { exact: true }).waitFor();
+  await search.fill("TeSt");
+  await project.waitFor({ state: "hidden" });
+  await algebra.waitFor();
+  await search.fill("no match");
+  await panel.getByText("No graded assignments match your search.", { exact: true }).waitFor();
+  await search.fill("");
+  await project.waitFor();
+  await algebra.waitFor();
   await panel.getByRole("button", { name: "Start", exact: true }).first().click();
   await panel.getByText("IN PROGRESS", { exact: true }).waitFor();
 

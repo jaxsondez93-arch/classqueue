@@ -1,5 +1,5 @@
 use crate::model::{Assignment, Course, Progress};
-use crate::{action, automatic, browser_call, planner_ui};
+use crate::{action, automatic, browser_call, field, planner_ui};
 use nsh_core::prelude::*;
 use std::collections::BTreeMap;
 
@@ -30,7 +30,7 @@ pub fn panel(
         .p_3()
         .gap_2()
         .child(text("Grade plan").text_xl().font_weight(FontWeight::BOLD))
-        .child(planner_ui::field("My goal (%)", draft))
+        .child(field("My goal (%)", draft, KeyboardType::Decimal))
         .child(action("Save goal", move || {
             let value = draft.get().trim().to_owned();
             if !value.is_empty()

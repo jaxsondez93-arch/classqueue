@@ -1,8 +1,9 @@
-use crate::model::{Assignment, Course, Progress, actionable};
-use crate::{Dashboard, MINT, PAPER, SUBTLE, SURFACE, action, link, queue::details};
+use crate::model::{Assignment, Course, Progress, actionable, class_assignments};
+use crate::{Dashboard, MINT, PAPER, SUBTLE, SURFACE, action, field, link, queue::details};
 use nsh_base::button;
 use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
+use std::rc::Rc;
 
 pub fn classes(courses: &[Course], ui: Dashboard) -> View {
     view()
@@ -123,10 +124,60 @@ fn course_list(courses: &[Course], ui: Dashboard) -> View {
     )
 }
 
-pub fn scored(entries: &[Assignment], state: &Progress, show: Signal<bool>) -> View {
-    let graded = || entries.iter().filter(|entry| !actionable(entry, state));
-    let count = graded().count();
-    let expanded = show.get();
+fn graded<'a>(
+    entries: &'a [Assignment],
+    state: &'a Progress,
+) -> impl Iterator<Item = &'a Assignment> {
+    entries
+        .iter()
+        .filter(move |entry| !actionable(entry, state))
+}
+
+fn title_matches(title: &str, query: &str) -> bool {
+    if query.is_empty() {
+        return true;
+    }
+    if title.is_ascii() {
+        title
+            .as_bytes()
+            .windows(query.len())
+            .any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+    } else {
+        title.to_lowercase().contains(query)
+    }
+}
+
+fn scored_cards(entries: &[Assignment], ui: Dashboard) -> View {
+    let query = ui.review_query.with(|query| query.trim().to_lowercase());
+    let cards = ui.focus.with(|scope| {
+        ui.progress.with(|state| {
+            graded(class_assignments(entries, scope.as_deref()), state)
+                .filter(|entry| title_matches(&entry.title, &query))
+                .map(|entry| {
+                    view()
+                        .bg(rgb(SURFACE))
+                        .rounded(px(12.0))
+                        .p_3()
+                        .gap_1()
+                        .child(text(entry.title.clone()).font_weight(FontWeight::BOLD))
+                        .child(text(details(entry)).text_sm().text_color(rgb(SUBTLE)))
+                })
+                .collect::<Vec<_>>()
+        })
+    });
+    if cards.is_empty() {
+        view().child(text("No graded assignments match your search.").text_color(rgb(SUBTLE)))
+    } else {
+        view().gap_2().child(cards)
+    }
+}
+
+pub fn scored(entries: &Rc<Vec<Assignment>>, ui: Dashboard) -> View {
+    let count = ui.focus.with(|scope| {
+        ui.progress
+            .with(|state| graded(class_assignments(entries, scope.as_deref()), state).count())
+    });
+    let expanded = ui.reviewing.get();
     view().child((count > 0).then(|| {
         let label = if expanded {
             "Hide graded work"
@@ -136,29 +187,26 @@ pub fn scored(entries: &[Assignment], state: &Progress, show: Signal<bool>) -> V
         view()
             .gap_2()
             .child(action(format!("{label}  ({count})"), move || {
-                show.update(|open| *open = !*open)
+                if expanded {
+                    ui.review_query.set(String::new());
+                }
+                ui.reviewing.set(!expanded);
             }))
             .child(expanded.then(|| {
+                let entries = Rc::clone(entries);
                 view()
                     .gap_2()
+                    .child(field(
+                        "Search graded assignments",
+                        ui.review_query,
+                        KeyboardType::Default,
+                    ))
                     .child(
                         text("A zero is a score. Check with your teacher before redoing work.")
                             .text_sm()
                             .text_color(rgb(SUBTLE)),
                     )
-                    .child(
-                        graded()
-                            .map(|entry| {
-                                view()
-                                    .bg(rgb(SURFACE))
-                                    .rounded(px(12.0))
-                                    .p_3()
-                                    .gap_1()
-                                    .child(text(entry.title.clone()).font_weight(FontWeight::BOLD))
-                                    .child(text(details(entry)).text_sm().text_color(rgb(SUBTLE)))
-                            })
-                            .collect::<Vec<_>>(),
-                    )
+                    .child(dynamic(move || scored_cards(&entries, ui).into_element()))
             }))
     }))
 }

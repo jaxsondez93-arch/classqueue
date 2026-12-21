@@ -7,8 +7,9 @@ mod queue;
 mod review;
 
 use model::{Board, Course, Lane, Progress};
-use nsh_base::button;
+use nsh_base::{button, input};
 use nsh_core::prelude::*;
+use std::rc::Rc;
 
 const INK: u32 = 0x101423;
 const PAPER: u32 = 0xf5f6ff;
@@ -27,6 +28,7 @@ struct Dashboard {
     choosing: Signal<bool>,
     planning: Signal<bool>,
     reviewing: Signal<bool>,
+    review_query: Signal<String>,
     lane: Signal<Option<Lane>>,
     progress: Signal<Progress>,
     error: Signal<bool>,
@@ -41,6 +43,7 @@ impl Dashboard {
             self.choosing.set(false);
             self.planning.set(false);
             self.reviewing.set(false);
+            self.review_query.set(String::new());
             self.lane.set(None);
         }
     }
@@ -56,7 +59,7 @@ pub fn App() -> impl IntoElement {
             .assignments
             .sort_by(|a, b| (a.scope(), !a.missing).cmp(&(b.scope(), !b.missing)));
         let courses = snapshot.courses;
-        let entries = snapshot.assignments;
+        let entries = Rc::new(snapshot.assignments);
         let targets = signal(board.targets);
         let ui = Dashboard {
             focus: signal(
@@ -67,6 +70,7 @@ pub fn App() -> impl IntoElement {
             choosing: signal(false),
             planning: signal(false),
             reviewing: signal(false),
+            review_query: signal(String::new()),
             lane: signal(None),
             progress: signal(board.progress),
             error: signal(false),
@@ -97,7 +101,7 @@ pub fn App() -> impl IntoElement {
                 }
                 let has_work = visible.iter().any(|e| model::actionable(e, state));
                 page.child(queue::board(visible, state, ui))
-                    .child(review::scored(visible, state, ui.reviewing))
+                    .child(review::scored(&entries, ui))
                     .child((focused.is_none() && !has_work).then(|| review::grades(&courses, ui)))
                     .into_element()
             })
@@ -221,6 +225,22 @@ fn welcome(unreadable: bool) -> View {
                 .text_sm()
                 .text_color(rgb(SUBTLE)),
         )
+}
+
+fn field(label: &'static str, value: Signal<String>, keyboard: KeyboardType) -> impl IntoElement {
+    view().gap_1().child(text(label)).child(
+        input()
+            .label(label)
+            .value(move || value.get())
+            .on_change(move |text: &str| value.set(text.to_string()))
+            .keyboard_type(keyboard)
+            .auto_correct(false)
+            .h(px(36.0))
+            .bg(rgb(0x20314a))
+            .rounded(px(6.0))
+            .p_2()
+            .text_color(rgb(0xf2f6ff)),
+    )
 }
 
 fn link(label: &'static str, callback: impl Fn() + 'static) -> impl IntoElement {

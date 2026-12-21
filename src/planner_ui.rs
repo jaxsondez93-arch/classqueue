@@ -1,6 +1,6 @@
-use nsh_base::input;
 use std::rc::Rc;
 
+use crate::field;
 use crate::model::{Assignment, Course};
 use crate::planner::{self, Scenario, Status};
 use nsh_core::prelude::view as ui_view;
@@ -29,14 +29,14 @@ pub fn view(course: &Course, visible: &[Assignment], target: Signal<String>) -> 
                     .child(if is_weighted {
                         ui_view().gap_2()
                             .child(text("Use the remaining tests and quizzes' share of the entire final grade, not the whole category weight.").text_color(rgb(0xa6b4c9)))
-                            .child(field("Expected average on everything else (%)", rest))
-                            .child(field("Remaining tests' share of final grade (%)", share))
+                            .child(field("Expected average on everything else (%)", rest, KeyboardType::Decimal))
+                            .child(field("Remaining tests' share of final grade (%)", share, KeyboardType::Decimal))
                     } else {
                         ui_view().gap_2()
                             .child(text("Use only if every point counts equally. Include all remaining work, not just tests and quizzes.").text_color(rgb(0xa6b4c9)))
-                            .child(field("Points earned so far", earned))
-                            .child(field("Completed points possible so far", completed))
-                            .child(field("All remaining points possible", remaining))
+                            .child(field("Points earned so far", earned, KeyboardType::Decimal))
+                            .child(field("Completed points possible so far", completed, KeyboardType::Decimal))
+                            .child(field("All remaining points possible", remaining, KeyboardType::Decimal))
                     })
                     .child(dynamic(move || {
                         let number = |value: Signal<String>| value.get().trim().parse::<f64>().ok();
@@ -77,20 +77,4 @@ pub fn view(course: &Course, visible: &[Assignment], target: Signal<String>) -> 
                     }))
             })).into_element()
     })
-}
-
-pub(crate) fn field(label: &'static str, value: Signal<String>) -> impl IntoElement {
-    ui_view().gap_1().child(text(label)).child(
-        input()
-            .label(label)
-            .value(move || value.get())
-            .on_change(move |text: &str| value.set(text.to_string()))
-            .keyboard_type(KeyboardType::Decimal)
-            .auto_correct(false)
-            .h(px(36.0))
-            .bg(rgb(0x20314a))
-            .rounded(px(6.0))
-            .p_2()
-            .text_color(rgb(0xf2f6ff)),
-    )
 }
