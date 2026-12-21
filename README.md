@@ -21,6 +21,8 @@ To update, replace the files in that same folder with the latest ZIP contents an
 
 Run `mise trust`, `mise install`, and `mise run extension`. Load `dist/ClassQueue` in Chrome. Building needs Rust's `wasm32-unknown-unknown` target, a wasm-capable `clang` and `llvm-ar`, and Node.js. On macOS, Homebrew `llvm` provides both LLVM tools.
 
+To build without installing tools locally, open your fork’s **Actions → ClassQueue → Run workflow**. Choose a branch and run it. When it succeeds, download the **classqueue-build** artifact and extract the `classqueue.zip` inside. This builds an installable ZIP without creating a release or publishing to the Chrome Web Store.
+
 ## Release
 
 `mise run check` runs Rust formatting, lint and tests. Merge a Release Please PR to tag the release and attach `classqueue.zip` to the GitHub release. Enable **Allow GitHub Actions to create and approve pull requests** for the repository. The ZIP's version comes from `Cargo.toml`.

@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,6 +19,15 @@ jobs:
       - run: node --test tests/*.test.mjs
       - run: sudo apt-get update && sudo apt-get install -y llvm
       - run: mise run extension
+      - if: github.event_name == 'workflow_dispatch'
+        run: mise run zip
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: classqueue-build
+          path: dist/classqueue.zip
+          if-no-files-found: error
+          compression-level: 0
 
   release:
     if: github.event_name == 'push'
