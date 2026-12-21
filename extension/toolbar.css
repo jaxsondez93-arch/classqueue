@@ -20,7 +20,8 @@ body { display: flex; flex-direction: column; background: #101423; }
 #settings p { color: #c2cce2; margin: 6px 0 12px; }
 .report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .report-actions button { padding: 10px 14px; }
-#sync-all { background: #344360; color: #f5f6ff; }
+#sync-all, #cancel-sync { background: #344360; color: #f5f6ff; }
+#cancel-sync { margin: 0 16px 12px; padding: 10px 14px; }
 #clear { background: #402935; color: #ffbfcb; }
 @media (max-width: 335px) { .bar { gap: 6px; padding-left: 12px; } #sync { padding: 9px; } .identity strong { font-size: 15px; } }
 @media (prefers-reduced-motion: reduce) { #sync:disabled svg { animation: none; } }

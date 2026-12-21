@@ -125,65 +125,65 @@ export async function collectReport(gradesUrls, retryPlan, syncId) {
     }
   }
 
-  const classSelector = ".studentGradesClassCell[data-studentid]";
-  const selectedStudent = () => {
-    const selected = findVisible(document, ".familyAccessHeaderSelectTile.selected[data-studentid]");
-    if (selected) return selected.dataset.studentid;
-    const owners = new Set(Array.from(document.querySelectorAll(classSelector)).filter(visible).map(c => c.dataset.studentid));
-    return owners.size === 1 ? [...owners][0] : null;
-  };
-  const latest = cell => Array.from(cell.closest("tr").querySelectorAll(reportLink)).filter(visible).at(-1);
-  if (!await waitFor(() => findVisible(document, classSelector), true)) return { notice: "noReport" };
-  const student = selectedStudent();
-  if (!student) return { notice: "selectStudent" };
-
-  const reports = new Map();
-  for (const cell of document.querySelectorAll(classSelector)) {
-    const courseId = cell.dataset.studentsectionid;
-    if (!visible(cell) || cell.dataset.studentid !== student || !courseId || reports.has(courseId)) continue;
-    const link = latest(cell);
-    if (link) reports.set(courseId, { name: cell.dataset.coursedescription || label(cell), mark: label(link) });
-  }
-  if (!reports.size) return { notice: "noReport" };
-
-  function openGradebook() {
-    // At sidebar widths Skyward opens grade links in new windows instead of inline panels.
-    const view = document.createElement("iframe");
-    view.inert = true;
-    view.tabIndex = -1;
-    view.style.cssText = "position:fixed;left:-1600px;top:0;width:1360px;height:860px;pointer-events:none";
-    view.src = location.href;
-    document.body.append(view);
-    return view;
-  }
-
-  function reportFor(courseId, mark) {
-    const doc = frame.contentDocument;
-    if (!doc) return null;
-    for (const cell of doc.querySelectorAll(classSelector)) {
-      if (cell.dataset.studentid !== student || cell.dataset.studentsectionid !== courseId || !visible(cell)) continue;
-      const link = latest(cell);
-      if (link && label(link) === mark) return link;
-    }
-    return null;
-  }
-
-  const courses = [];
-  const assignments = new Map();
-  const pending = [];
-  const ids = Array.from(reports.keys());
-  let queue = ids;
-  if (retryPlan) {
-    const missed = new Set(retryPlan.pending);
-    const saved = new Set(missed);
-    for (const id of retryPlan.courses) saved.add(id);
-    if (saved.size === ids.length && ids.every(id => saved.has(id))) {
-      queue = ids.filter(id => missed.has(id));
-    }
-  }
-  const worker = chrome.runtime.connect({ name: "read-report" });
+  const worker = chrome.runtime.connect({ name: `read-report:${syncId}` });
   worker.onDisconnect.addListener(() => { interrupted = true; });
   try {
+    const classSelector = ".studentGradesClassCell[data-studentid]";
+    const selectedStudent = () => {
+      const selected = findVisible(document, ".familyAccessHeaderSelectTile.selected[data-studentid]");
+      if (selected) return selected.dataset.studentid;
+      const owners = new Set(Array.from(document.querySelectorAll(classSelector)).filter(visible).map(c => c.dataset.studentid));
+      return owners.size === 1 ? [...owners][0] : null;
+    };
+    const latest = cell => Array.from(cell.closest("tr").querySelectorAll(reportLink)).filter(visible).at(-1);
+    if (!await waitFor(() => findVisible(document, classSelector), true)) return { notice: "noReport" };
+    const student = selectedStudent();
+    if (!student) return { notice: "selectStudent" };
+
+    const reports = new Map();
+    for (const cell of document.querySelectorAll(classSelector)) {
+      const courseId = cell.dataset.studentsectionid;
+      if (!visible(cell) || cell.dataset.studentid !== student || !courseId || reports.has(courseId)) continue;
+      const link = latest(cell);
+      if (link) reports.set(courseId, { name: cell.dataset.coursedescription || label(cell), mark: label(link) });
+    }
+    if (!reports.size) return { notice: "noReport" };
+
+    function openGradebook() {
+      // At sidebar widths Skyward opens grade links in new windows instead of inline panels.
+      const view = document.createElement("iframe");
+      view.inert = true;
+      view.tabIndex = -1;
+      view.style.cssText = "position:fixed;left:-1600px;top:0;width:1360px;height:860px;pointer-events:none";
+      view.src = location.href;
+      document.body.append(view);
+      return view;
+    }
+
+    function reportFor(courseId, mark) {
+      const doc = frame.contentDocument;
+      if (!doc) return null;
+      for (const cell of doc.querySelectorAll(classSelector)) {
+        if (cell.dataset.studentid !== student || cell.dataset.studentsectionid !== courseId || !visible(cell)) continue;
+        const link = latest(cell);
+        if (link && label(link) === mark) return link;
+      }
+      return null;
+    }
+
+    const courses = [];
+    const assignments = new Map();
+    const pending = [];
+    const ids = Array.from(reports.keys());
+    let queue = ids;
+    if (retryPlan) {
+      const missed = new Set(retryPlan.pending);
+      const saved = new Set(missed);
+      for (const id of retryPlan.courses) saved.add(id);
+      if (saved.size === ids.length && ids.every(id => saved.has(id))) {
+        queue = ids.filter(id => missed.has(id));
+      }
+    }
     for (const [index, courseId] of queue.entries()) {
       if (interrupted) return { notice: "interrupted" };
       if (!staysOnGrades() || selectedStudent() !== student) return { notice: "selectStudent" };

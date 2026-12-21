@@ -1,4 +1,5 @@
 export const reportLock = "classqueue-report";
+export const isSyncPending = notice => notice === "syncing" || notice === "cancelling" || notice === "saving";
 
 export function mergeReports({ ids, snapshot }, previous) {
   if (!previous || ids.length === snapshot.courses.length) return snapshot;

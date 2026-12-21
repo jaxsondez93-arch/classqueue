@@ -1,5 +1,5 @@
 import { collectReport } from "./collect.mjs";
-import { mergeReports, reportLock } from "./reports.mjs";
+import { isSyncPending, mergeReports, reportLock } from "./reports.mjs";
 
 import { origin, gradesUrls, isGrades } from "./skyward.mjs";
 
@@ -47,14 +47,23 @@ chrome.action.onClicked.addListener(async (tab) => {
 });
 
 chrome.runtime.onConnect.addListener(async (port) => {
+  if (port.name.startsWith("read-report:")) {
+    if (activeSync?.phase === "reading" && port.name === `read-report:${activeSync.id}` &&
+        port.sender?.tab?.id === activeSync.tabId) {
+      activeSync.reader = port;
+    } else {
+      port.disconnect();
+    }
+    return;
+  }
   if (port.name !== "sync-status" || port.sender?.url !== chrome.runtime.getURL("index.html")) return;
   const { notice } = await chrome.storage.session.get("notice");
-  if (notice === "syncing" && !activeSync) await setNotice("interrupted");
+  if (isSyncPending(notice) && !activeSync) await setNotice("interrupted");
 });
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.type === "readingClass") {
-    if (!activeSync || sender.tab?.id !== activeSync.tabId || message.syncId !== activeSync.id) {
+    if (activeSync?.phase !== "reading" || sender.tab?.id !== activeSync.tabId || message.syncId !== activeSync.id) {
       respond(false);
       return;
     }
@@ -62,7 +71,19 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     chrome.storage.session.set({ reading: { current, total } }).then(() => respond(true), () => respond(false));
     return true;
   }
-  if (message.type === "sync" && sender.url === chrome.runtime.getURL("index.html")) {
+  if (sender.url !== chrome.runtime.getURL("index.html")) return;
+  if (message.type === "cancelSync") {
+    if (activeSync?.phase !== "reading" || message.syncId !== activeSync.id) {
+      respond(false);
+      return;
+    }
+    activeSync.phase = "cancelling";
+    const status = setNotice("cancelling", activeSync.id);
+    activeSync.reader?.disconnect();
+    status.then(() => respond(true), () => respond(false));
+    return true;
+  }
+  if (message.type === "sync") {
     chrome.tabs.get(message.tabId).then(tab => {
       if (!tab.active || !isGrades(tab.url) || activeSync) return respond(false);
       return startSync(tab, message.retry, respond);
@@ -86,11 +107,13 @@ function startSync(tab, retry, respond) {
 
 async function syncGrades(tab, retry = false) {
   const syncId = crypto.randomUUID();
-  activeSync = { tabId: tab.id, id: syncId };
+  const run = { tabId: tab.id, id: syncId, phase: "reading" };
+  activeSync = run;
   try {
     await setNotice("syncing", syncId);
     refreshAction(tab);
     const { snapshot: previous } = await chrome.storage.local.get("snapshot");
+    if (run.phase === "cancelling") return await setNotice("cancelled");
     const retryPlan = retry && previous?.pending?.length ? {
       courses: previous.courses.map(c => c.courseId),
       pending: previous.pending.map(c => c.courseId),
@@ -98,8 +121,11 @@ async function syncGrades(tab, retry = false) {
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id }, func: collectReport, args: [gradesUrls, retryPlan, syncId],
     });
+    if (run.phase === "cancelling") return await setNotice("cancelled");
     if (!result?.snapshot) return await setNotice(result?.notice ?? "failed");
     if (!result.snapshot.courses.length) return await setNotice("failed");
+    run.phase = "saving";
+    await setNotice("saving", syncId);
     const report = mergeReports(result, previous);
     await chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
     await chrome.storage.local.set({
@@ -107,7 +133,7 @@ async function syncGrades(tab, retry = false) {
     });
     await setNotice(result.notice);
   } catch {
-    await setNotice("failed");
+    await setNotice(run.phase === "cancelling" ? "cancelled" : "failed");
   } finally {
     activeSync = undefined;
     refreshTab(tab.id);
