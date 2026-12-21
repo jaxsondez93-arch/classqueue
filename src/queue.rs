@@ -50,10 +50,13 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard) -> View {
             )
     });
     let mut section = view().gap_3();
-    let mut cards = lanes[active as usize].iter();
-    if active != Lane::TurnedIn
-        && let Some(first) = cards.next()
-    {
+    let cards = &lanes[active as usize];
+    let featured = match active {
+        Lane::Next => cards.iter().position(|entry| entry.missing).unwrap_or(0),
+        Lane::Working => 0,
+        Lane::TurnedIn => cards.len(),
+    };
+    if let Some(first) = cards.get(featured) {
         let title = match (active, first.missing) {
             (Lane::Working, _) => "IN PROGRESS",
             (_, true) => "START HERE  /  MISSING",
@@ -73,7 +76,7 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard) -> View {
         );
     }
     section = section.child(view().flex_row().gap_2().child(tabs));
-    if lanes[active as usize].is_empty() {
+    if cards.is_empty() {
         section = section.child(
             text(match active {
                 Lane::Next => "No work waiting in Do Next.",
@@ -82,7 +85,7 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard) -> View {
             })
             .text_color(rgb(SUBTLE)),
         );
-    } else if cards.len() > 0 {
+    } else if cards.len() > usize::from(featured < cards.len()) {
         section = section.child(
             text(match active {
                 Lane::Next => "Also in your queue",
@@ -95,7 +98,10 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard) -> View {
     section
         .child(
             cards
-                .map(|entry| {
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != featured)
+                .map(|(_, entry)| {
                     view()
                         .gap_2()
                         .p_3()

@@ -8,22 +8,27 @@ import { chromium } from "playwright";
 const grades = "https://skyq.alpinedistrict.org/Student/Grading/StudentSection/FamilyAccess";
 
 function gradebook(slow) {
-  const showReport = slow ? "" : "document.querySelector('.detailsPanel').hidden = false";
+  const classes = [
+    ["algebra", "Algebra", `<tr><td><a data-assignment-id="worksheet">Unscored worksheet</a></td><td>- / 10</td></tr>`],
+    ["geometry", "Geometry", `
+      <tr aria-label="Missing assignment"><td><a data-assignment-id="quiz">Missing quiz</a></td><td>0 / 10</td></tr>
+      <tr aria-label="Not missing"><td><a data-assignment-id="project">Graded project</a></td><td>0 / 10</td></tr>`],
+  ];
   return `<!doctype html>
-    <table><tbody><tr>
-      <td class="studentGradesClassCell" data-studentid="demo" data-studentsectionid="geometry">Geometry</td>
-      <td><a class="progressReportBreakdownGradeMarkCode" href="#" onclick="event.preventDefault(); ${showReport}">B</a></td>
-    </tr></tbody></table>
-    <section class="detailsPanel" hidden>
+    <table><tbody>${classes.map(([id, name]) => {
+      const showReport = slow ? "" : `document.getElementById('${id}').hidden = false`;
+      return `<tr>
+        <td class="studentGradesClassCell" data-studentid="demo" data-studentsectionid="${id}">${name}</td>
+        <td><a class="progressReportBreakdownGradeMarkCode" href="#" onclick="event.preventDefault(); ${showReport}">B</a></td>
+      </tr>`;
+    }).join("")}</tbody></table>
+    ${classes.map(([id, , rows]) => `<section id="${id}" class="detailsPanel" hidden>
       <button data-click-action="detailsPanel.close" onclick="this.parentElement.hidden = true">Close</button>
       <div class="GradeBucketAssignmentsSegmentedInnerContainer"><div class="browse">
         <table><thead><tr class="unlockedHeaderTableRow"><th>Description</th><th>Points Earned</th></tr></thead></table>
-        <table class="unlockedBrowseTable"><tbody>
-          <tr aria-label="Missing assignment"><td><a data-assignment-id="quiz">Missing quiz</a></td><td>0 / 10</td></tr>
-          <tr aria-label="Not missing"><td><a data-assignment-id="project">Graded project</a></td><td>0 / 10</td></tr>
-        </tbody></table>
+        <table class="unlockedBrowseTable"><tbody>${rows}</tbody></table>
       </div></div>
-    </section>`;
+    </section>`).join("")}`;
 }
 
 test("the packaged extension keeps saved work through cancellation and clears it on request", { timeout: 25_000 }, async t => {
@@ -66,15 +71,17 @@ test("the packaged extension keeps saved work through cancellation and clears it
   await panel.getByText("One class at a time.", { exact: true }).waitFor();
   await startSync();
   await panel.getByText("Missing quiz", { exact: true }).waitFor();
+  await panel.getByText("Unscored worksheet", { exact: true }).waitFor();
+  await panel.getByText("START HERE / MISSING", { exact: true }).waitFor();
   assert.equal(await panel.getByText("Graded project", { exact: true }).count(), 0);
   await panel.getByRole("button", { name: "Review graded work" }).click();
   await panel.getByText("Graded project", { exact: true }).waitFor();
-  await panel.getByRole("button", { name: "Start", exact: true }).click();
+  await panel.getByRole("button", { name: "Start", exact: true }).first().click();
   await panel.getByText("IN PROGRESS", { exact: true }).waitFor();
 
   slow = true;
   await startSync();
-  await panel.getByText("Reading class 1 of 1: Geometry. Keep Grades open.", { exact: true }).waitFor();
+  await panel.getByText("Reading class 1 of 2: Algebra. Keep Grades open.", { exact: true }).waitFor();
   await skyward.locator("iframe").waitFor({ state: "attached" });
   await panel.getByRole("button", { name: "Cancel sync" }).click();
   await panel.getByText("Sync cancelled. Saved grades kept.", { exact: true }).waitFor();
