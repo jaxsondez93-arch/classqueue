@@ -9,6 +9,7 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
+chrono = { version = "0.4", default-features = false }
 nsh-core = "=0.10.1"
 nsh-base = { version = "=0.10.1", default-features = false }
 serde = { version = "1", features = ["derive"] }

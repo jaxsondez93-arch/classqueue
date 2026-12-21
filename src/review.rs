@@ -160,7 +160,11 @@ fn scored_cards(entries: &[Assignment], ui: Dashboard) -> View {
                         .p_3()
                         .gap_1()
                         .child(text(entry.title.clone()).font_weight(FontWeight::BOLD))
-                        .child(text(details(entry)).text_sm().text_color(rgb(SUBTLE)))
+                        .child(
+                            text(details(entry, scope.is_none()))
+                                .text_sm()
+                                .text_color(rgb(SUBTLE)),
+                        )
                 })
                 .collect::<Vec<_>>()
         })

@@ -100,7 +100,7 @@ pub fn App() -> impl IntoElement {
                     }
                 }
                 let has_work = visible.iter().any(|e| model::actionable(e, state));
-                page.child(queue::board(visible, state, ui))
+                page.child(queue::board(visible, state, ui, selected.is_none()))
                     .child(review::scored(&entries, ui))
                     .child((focused.is_none() && !has_work).then(|| review::grades(&courses, ui)))
                     .into_element()

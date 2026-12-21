@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { demoReport } from "./demo-report.mjs";
+import { classQueueBrowser } from "./harness.mjs";
+
+test("the seven-class board preserves scores and checklist context while navigating", { timeout: 35_000 }, async t => {
+  const { context, origin } = await classQueueBrowser(t);
+  const panel = context.pages()[0];
+  const snapshot = demoReport();
+  await panel.goto(`${origin}/manifest.json`);
+  await panel.evaluate(snapshot => chrome.storage.local.set({ snapshot }), snapshot);
+  await panel.goto(`${origin}/index.html`);
+  const button = (name, exact = true) => panel.getByRole("button", { name, exact });
+  const text = value => panel.getByText(value, { exact: true });
+  const fill = (name, value) => panel.getByRole("textbox", { name }).fill(value);
+
+  await text("My queue").waitFor();
+  await text("Algebra II / Due 12/8/2026 / 0 / 10 pts").waitFor();
+  // Shuffle the non-Algebra classes with a fixed seed, leaving the weighted Algebra plan for last.
+  const order = [1, 2, 3, 4, 5, 6];
+  let seed = 0xc1a55;
+  for (let i = order.length - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  for (const index of [...order, 0]) {
+    await button(/^Classes\s+7$/).click();
+    await text("Choose a class").waitFor();
+    const { courseId, name } = snapshot.courses[index];
+    await text(name).click();
+    await text(name).waitFor();
+    const missing = snapshot.assignments.find(item => item.courseId === courseId && item.missing);
+    const other = snapshot.assignments.find(item => item.courseId !== courseId && item.missing);
+    await text(missing.title).waitFor();
+    assert.equal(await text(other.title).count(), 0);
+  }
+
+  await button("Start").first().click();
+  await text("IN PROGRESS").waitFor();
+  await button("Mark turned in").click();
+  await button(/Turned In/).click();
+  await text("Linear equations makeup homework").waitFor();
+  await button("Resume").click();
+  await text("IN PROGRESS").waitFor();
+  await button(/Do Next/).click();
+  await text("Linear equations upcoming quiz").waitFor();
+  await button("Review graded work", false).click();
+  await fill("Search graded assignments", "REFLECTION");
+  await text("Linear equations reflection").waitFor();
+  await text("No due date / 0 / 5 pts").waitFor();
+  assert.equal(await text("Algebra II / No due date / 0 / 5 pts").count(), 0);
+  assert.equal(await text("Cell division reflection").count(), 0);
+
+  await button("Grade plan").click();
+  await fill("My goal (%)", "101");
+  await button("Save goal").click();
+  await text("Enter a percentage from 0 to 100.").waitFor();
+  await fill("My goal (%)", "80");
+  await button("Save goal").click();
+  await panel.getByText(/Goal 80%/).waitFor();
+  await button("Grade breakdown").click();
+  await panel.getByText(/Quizzes: 9 \/ 10 pts \| 20%/).waitFor();
+  await button("Try a manual scenario").click();
+  await fill("Points earned so far", "40");
+  await fill("Completed points possible so far", "50");
+  await fill("All remaining points possible", "50");
+  await text("Aim for at least 80.00% on the remaining work.").waitFor();
+  await button("Switch to weighted scenario").click();
+  await fill("Expected average on everything else (%)", "75");
+  await fill("Remaining tests' share of final grade (%)", "50");
+  await text("Aim for at least 85.00% on the remaining work.").waitFor();
+
+  await panel.reload();
+  await text("Algebra II").waitFor();
+  await panel.getByText(/Goal 80%/).waitFor();
+  await text("IN PROGRESS").waitFor();
+});

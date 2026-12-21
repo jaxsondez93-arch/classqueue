@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -27,18 +28,24 @@ pub fn lane(entry: &Assignment, progress: &Progress) -> Lane {
     progress.get(&entry.key).copied().unwrap_or_default()
 }
 
-pub fn recommendation<'a>(
-    entries: &'a [Assignment],
-    progress: &Progress,
-) -> Option<&'a Assignment> {
-    entries
-        .iter()
-        .find(|entry| lane(entry, progress) == Lane::Working)
-        .or_else(|| {
-            entries
-                .iter()
-                .find(|entry| entry.missing && lane(entry, progress) == Lane::Next)
-        })
+pub fn order_next(entries: &mut [&Assignment]) {
+    entries.sort_by_cached_key(|entry| {
+        let due = due_date(&entry.due);
+        (!entry.missing, due.is_none(), due)
+    });
+}
+
+fn due_date(text: &str) -> Option<NaiveDate> {
+    let date = text.trim();
+    let (year, format) = if let Some((_, year)) = date.rsplit_once('/') {
+        (year, "%m/%d/%Y")
+    } else {
+        (date.split_once('-')?.0, "%Y-%m-%d")
+    };
+    if year.len() != 4 || !year.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    NaiveDate::parse_from_str(date, format).ok()
 }
 
 #[derive(Default, Deserialize)]

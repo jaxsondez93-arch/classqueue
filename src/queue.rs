@@ -1,9 +1,9 @@
-use crate::model::{Assignment, Lane, Progress, actionable, display_points, lane, recommendation};
+use crate::model::{Assignment, Lane, Progress, actionable, display_points, lane, order_next};
 use crate::{Dashboard, INK, MINT, PAPER, SUBTLE, SURFACE, browser_call};
 use nsh_base::button;
 use nsh_core::prelude::*;
 
-pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard) -> View {
+pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard, show_course: bool) -> View {
     let mut lanes = Lane::ALL.map(|_| Vec::new());
     for entry in entries.iter().filter(|e| actionable(e, state)) {
         lanes[lane(entry, state) as usize].push(entry);
@@ -16,17 +16,17 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard) -> View {
         );
     }
     let active = ui.lane.get().unwrap_or_else(|| {
-        recommendation(entries, state).map_or_else(
-            || {
-                if lanes[Lane::Next as usize].is_empty() {
-                    Lane::TurnedIn
-                } else {
-                    Lane::Next
-                }
-            },
-            |e| lane(e, state),
-        )
+        if !lanes[Lane::Working as usize].is_empty() {
+            Lane::Working
+        } else if !lanes[Lane::Next as usize].is_empty() {
+            Lane::Next
+        } else {
+            Lane::TurnedIn
+        }
     });
+    if active == Lane::Next {
+        order_next(&mut lanes[Lane::Next as usize]);
+    }
     let tabs = Lane::ALL.map(|column| {
         let selected = column == active;
         button()
@@ -50,13 +50,11 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard) -> View {
             )
     });
     let mut section = view().gap_3();
-    let cards = &lanes[active as usize];
-    let featured = match active {
-        Lane::Next => cards.iter().position(|entry| entry.missing).unwrap_or(0),
-        Lane::Working => 0,
-        Lane::TurnedIn => cards.len(),
-    };
-    if let Some(first) = cards.get(featured) {
+    let lane_cards = &lanes[active as usize];
+    let mut cards = lane_cards.iter();
+    if active != Lane::TurnedIn
+        && let Some(first) = cards.next()
+    {
         let title = match (active, first.missing) {
             (Lane::Working, _) => "IN PROGRESS",
             (_, true) => "START HERE  /  MISSING",
@@ -70,13 +68,13 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard) -> View {
             "Already submitted? Mark it turned in here."
         };
         section = section.child(
-            banner(title, &first.title, &details(first))
+            banner(title, &first.title, &details(first, show_course))
                 .child((!note.is_empty()).then(|| text(note).text_sm().text_color(rgb(0x244856))))
                 .child(controls(first, active, ui, true)),
         );
     }
     section = section.child(view().flex_row().gap_2().child(tabs));
-    if cards.is_empty() {
+    if lane_cards.is_empty() {
         section = section.child(
             text(match active {
                 Lane::Next => "No work waiting in Do Next.",
@@ -85,7 +83,7 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard) -> View {
             })
             .text_color(rgb(SUBTLE)),
         );
-    } else if cards.len() > usize::from(featured < cards.len()) {
+    } else if cards.len() > 0 {
         section = section.child(
             text(match active {
                 Lane::Next => "Also in your queue",
@@ -98,17 +96,18 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard) -> View {
     section
         .child(
             cards
-                .iter()
-                .enumerate()
-                .filter(|(index, _)| *index != featured)
-                .map(|(_, entry)| {
+                .map(|entry| {
                     view()
                         .gap_2()
                         .p_3()
                         .bg(rgb(SURFACE))
                         .rounded(px(14.0))
                         .child(text(entry.title.clone()).font_weight(FontWeight::BOLD))
-                        .child(text(details(entry)).text_sm().text_color(rgb(SUBTLE)))
+                        .child(
+                            text(details(entry, show_course))
+                                .text_sm()
+                                .text_color(rgb(SUBTLE)),
+                        )
                         .child(entry.missing.then(|| {
                             text("Missing in Skyward")
                                 .text_sm()
@@ -133,40 +132,27 @@ pub fn banner(label: &str, title: &str, context: &str) -> View {
         .gap_2()
         .text_color(rgb(INK))
         .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .child(
-                    view()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .gap_2()
-                        .child(
-                            text(label.to_owned())
-                                .text_size(px(11.0))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(0x225052)),
-                        )
-                        .child(
-                            text(title.to_owned())
-                                .text_2xl()
-                                .font_weight(FontWeight::BOLD),
-                        ),
-                )
-                .child(image("./icons/flight.svg").size(px(74.0))),
+            text(label.to_owned())
+                .text_size(px(11.0))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(0x225052)),
+        )
+        .child(
+            text(title.to_owned())
+                .text_2xl()
+                .font_weight(FontWeight::BOLD),
         )
         .child(text(context.to_owned()).text_sm().text_color(rgb(0x183643)))
 }
 
-pub fn details(entry: &Assignment) -> String {
+pub fn details(entry: &Assignment, show_course: bool) -> String {
     let due = if entry.due.is_empty() {
         "No due date".into()
     } else {
         format!("Due {}", entry.due)
     };
     let points = display_points(&entry.points);
-    if entry.course.is_empty() {
+    if !show_course || entry.course.is_empty() {
         format!("{due}  /  {points}")
     } else {
         format!("{}  /  {due}  /  {points}", entry.course)
