@@ -95,10 +95,11 @@ export function mountToolbar(snapshot, clearReport) {
       ? retryMissed ? "Retry classes that didn't update" : "Sync all classes for the selected student"
       : label;
     feedback.dataset.busy = busy;
-    feedback.textContent = busy
+    const status = busy
       ? notice === "cancelling" ? "Cancelling sync…"
         : notice === "saving" ? "Saving report…"
-        : `${reading ? `Reading class ${reading.current} of ${reading.total}` : "Finding classes"}. Keep Grades open.`
+        : reading ? `Reading class ${reading.current} of ${reading.total}${reading.name ? `: ${reading.name}` : ""}. Keep Grades open.`
+        : "Finding classes. Keep Grades open."
       : interrupted ? `Sync was interrupted. ${snapshot ? "Saved grades kept. " : ""}Retry from Grades.`
       : notice === "cancelled" ? `Sync cancelled.${snapshot ? " Saved grades kept." : ""}`
       : notice === "failed" ? `Couldn't read ${failure?.classes || "Grades"}. ${snapshot ? "Saved grades kept. " : ""}${retryMissed ? "Retry missed classes." : "Retry all classes."}`
@@ -107,6 +108,7 @@ export function mountToolbar(snapshot, clearReport) {
       : notice === "guidance" && skyward && !ready ? instructions
       : missed ? `Not updated: ${missed}. Any saved scores for these classes are older. Retry from Grades.`
       : "";
+    if (feedback.textContent !== status) feedback.textContent = status;
   }
 
   function showError() {

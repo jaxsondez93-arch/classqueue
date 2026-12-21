@@ -67,8 +67,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       respond(false);
       return;
     }
-    const { current, total } = message;
-    chrome.storage.session.set({ reading: { current, total } }).then(() => respond(true), () => respond(false));
+    const { current, total, name } = message;
+    chrome.storage.session.set({ reading: { current, total, name } }).then(() => respond(true), () => respond(false));
     return true;
   }
   if (sender.url !== chrome.runtime.getURL("index.html")) return;

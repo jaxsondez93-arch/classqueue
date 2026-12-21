@@ -189,7 +189,7 @@ export async function collectReport(gradesUrls, retryPlan, syncId) {
       if (!staysOnGrades() || selectedStudent() !== student) return { notice: "selectStudent" };
       const { name, mark } = reports.get(courseId);
       const active = await chrome.runtime.sendMessage({
-        type: "readingClass", syncId, current: index + 1, total: queue.length,
+        type: "readingClass", syncId, current: index + 1, total: queue.length, name,
       });
       if (!active) return { notice: "interrupted" };
       frame ??= openGradebook();

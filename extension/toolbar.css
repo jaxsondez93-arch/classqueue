@@ -15,7 +15,7 @@ body { display: flex; flex-direction: column; background: #101423; }
 #options { color: #d5daef; background: transparent; padding: 8px 4px; display: flex; }
 #options[aria-expanded=true], #options:hover { background: #293145; }
 #feedback:not(:empty), #settings { border-radius: 12px; padding: 12px; margin: 0 16px 12px; background: #1f283e; font-size: 13px; }
-#feedback { color: #ffd29c; }
+#feedback { color: #ffd29c; overflow-wrap: anywhere; }
 #feedback[data-busy=true] { color: #78ebca; }
 #settings p { color: #c2cce2; margin: 6px 0 12px; }
 .report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
