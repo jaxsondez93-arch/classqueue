@@ -43,7 +43,7 @@ chrome.action.onClicked.addListener(async (tab) => {
   if (activeSync) return;
   if (isGrades(tab.url)) await startSync(tab);
   else if (tab.url?.startsWith(`${origin}/`)) await setNotice("guidance");
-  else await chrome.storage.session.remove("notice");
+  else await setNotice(null);
 });
 
 chrome.runtime.onConnect.addListener(async (port) => {
@@ -78,7 +78,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return;
     }
     activeSync.phase = "cancelling";
-    const status = setNotice("cancelling", activeSync.id);
+    const status = setNotice("cancelling", { syncId: activeSync.id });
     activeSync.reader?.disconnect();
     status.then(() => respond(true), () => respond(false));
     return true;
@@ -92,8 +92,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   }
 });
 
-function setNotice(notice, syncId = null) {
-  return chrome.storage.session.set({ notice, syncId, reading: null });
+function setNotice(notice, { syncId = null, failure = null } = {}) {
+  return chrome.storage.session.set({ notice, syncId, failure, reading: null });
 }
 
 function startSync(tab, retry, respond) {
@@ -110,7 +110,7 @@ async function syncGrades(tab, retry = false) {
   const run = { tabId: tab.id, id: syncId, phase: "reading" };
   activeSync = run;
   try {
-    await setNotice("syncing", syncId);
+    await setNotice("syncing", { syncId });
     refreshAction(tab);
     const { snapshot: previous } = await chrome.storage.local.get("snapshot");
     if (run.phase === "cancelling") return await setNotice("cancelled");
@@ -123,9 +123,16 @@ async function syncGrades(tab, retry = false) {
     });
     if (run.phase === "cancelling") return await setNotice("cancelled");
     if (!result?.snapshot) return await setNotice(result?.notice ?? "failed");
-    if (!result.snapshot.courses.length) return await setNotice("failed");
+    if (!result.snapshot.courses.length) {
+      return await setNotice("failed", {
+        failure: {
+          classes: result.snapshot.pending.map(course => course.name).join(", "),
+          missedOnly: result.snapshot.pending.length < result.ids.length,
+        },
+      });
+    }
     run.phase = "saving";
-    await setNotice("saving", syncId);
+    await setNotice("saving", { syncId });
     const report = mergeReports(result, previous);
     await chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
     await chrome.storage.local.set({

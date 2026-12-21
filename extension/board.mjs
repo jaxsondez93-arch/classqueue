@@ -75,7 +75,7 @@ function clearReport() {
         if (key.startsWith(progressPrefix) || key.startsWith("classqueue-target:")) localStorage.removeItem(key);
       }
     });
-    await chrome.storage.session.remove(["notice", "reading", "syncId"]);
+    await chrome.storage.session.remove(["notice", "reading", "syncId", "failure"]);
     await chrome.storage.local.remove("snapshot");
     return true;
   });
