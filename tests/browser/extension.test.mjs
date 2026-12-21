@@ -63,7 +63,7 @@ test("the packaged extension keeps saved work through cancellation and clears it
   await search.fill("  CAFÉ  ");
   await algebra.waitFor({ state: "hidden" });
   await project.waitFor();
-  await panel.getByText("Missing quiz", { exact: true }).waitFor();
+  assert.equal(await panel.getByText("Missing quiz", { exact: true }).count(), 0);
   await search.fill("TeSt");
   await project.waitFor({ state: "hidden" });
   await algebra.waitFor();
@@ -72,6 +72,7 @@ test("the packaged extension keeps saved work through cancellation and clears it
   await search.fill("");
   await project.waitFor();
   await algebra.waitFor();
+  await panel.getByRole("button", { name: "Back to work queue" }).click();
   await panel.getByRole("button", { name: "Start", exact: true }).first().click();
   await panel.getByText("IN PROGRESS", { exact: true }).waitFor();
   await panel.getByText("Missing quiz", { exact: true }).waitFor();

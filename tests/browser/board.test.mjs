@@ -16,6 +16,15 @@ test("the seven-class board preserves scores and checklist context while navigat
 
   await text("My queue").waitFor();
   await text("Algebra II / Due 12/8/2026 / 0 / 10 pts").waitFor();
+  const review = button("Review graded work (36)");
+  assert.ok(await review.evaluate(node => node.getBoundingClientRect().bottom <= window.innerHeight));
+  await review.click();
+  await fill("Search graded assignments", "cell division checkpoint quiz");
+  await text("Cell division checkpoint quiz").waitFor();
+  await text("Biology / Due 12/4/2026 / 9 / 10 pts").waitFor();
+  assert.equal(await text("Linear equations makeup homework").count(), 0);
+  await button("Back to work queue").click();
+  await text("Linear equations makeup homework").waitFor();
   // Shuffle the non-Algebra classes with a fixed seed, leaving the weighted Algebra plan for last.
   const order = [1, 2, 3, 4, 5, 6];
   let seed = 0xc1a55;
@@ -43,14 +52,16 @@ test("the seven-class board preserves scores and checklist context while navigat
   await text("Linear equations makeup homework").waitFor();
   await button("Resume").click();
   await text("IN PROGRESS").waitFor();
-  await button(/Do Next/).click();
-  await text("Linear equations upcoming quiz").waitFor();
   await button("Review graded work", false).click();
   await fill("Search graded assignments", "REFLECTION");
   await text("Linear equations reflection").waitFor();
   await text("No due date / 0 / 5 pts").waitFor();
   assert.equal(await text("Algebra II / No due date / 0 / 5 pts").count(), 0);
   assert.equal(await text("Cell division reflection").count(), 0);
+  await button("Back to work queue").click();
+  await text("IN PROGRESS").waitFor();
+  await button(/Do Next/).click();
+  await text("Linear equations upcoming quiz").waitFor();
 
   await button("Grade plan").click();
   await fill("My goal (%)", "101");

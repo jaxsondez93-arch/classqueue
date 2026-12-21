@@ -176,41 +176,28 @@ fn scored_cards(entries: &[Assignment], ui: Dashboard) -> View {
     }
 }
 
-pub fn scored(entries: &Rc<Vec<Assignment>>, ui: Dashboard) -> View {
-    let count = ui.focus.with(|scope| {
-        ui.progress
-            .with(|state| graded(class_assignments(entries, scope.as_deref()), state).count())
-    });
-    let expanded = ui.reviewing.get();
-    view().child((count > 0).then(|| {
-        let label = if expanded {
-            "Hide graded work"
-        } else {
-            "Review graded work"
-        };
-        view()
-            .gap_2()
-            .child(action(format!("{label}  ({count})"), move || {
-                if expanded {
-                    ui.review_query.set(String::new());
-                }
-                ui.reviewing.set(!expanded);
-            }))
-            .child(expanded.then(|| {
-                let entries = Rc::clone(entries);
-                view()
-                    .gap_2()
-                    .child(field(
-                        "Search graded assignments",
-                        ui.review_query,
-                        KeyboardType::Default,
-                    ))
-                    .child(
-                        text("A zero is a score. Check with your teacher before redoing work.")
-                            .text_sm()
-                            .text_color(rgb(SUBTLE)),
-                    )
-                    .child(dynamic(move || scored_cards(&entries, ui).into_element()))
-            }))
-    }))
+pub fn count_scored(entries: &[Assignment], state: &Progress) -> usize {
+    graded(entries, state).count()
+}
+
+pub fn scored(entries: &Rc<Vec<Assignment>>, ui: Dashboard, count: usize) -> View {
+    let entries = Rc::clone(entries);
+    view()
+        .gap_2()
+        .child(
+            text(format!("Graded work ({count})"))
+                .text_xl()
+                .font_weight(FontWeight::BOLD),
+        )
+        .child(field(
+            "Search graded assignments",
+            ui.review_query,
+            KeyboardType::Default,
+        ))
+        .child(
+            text("A zero is a score. Check with your teacher before redoing work.")
+                .text_sm()
+                .text_color(rgb(SUBTLE)),
+        )
+        .child(dynamic(move || scored_cards(&entries, ui).into_element()))
 }

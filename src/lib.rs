@@ -99,9 +99,26 @@ pub fn App() -> impl IntoElement {
                             .into_element();
                     }
                 }
+                let reviewing = ui.reviewing.get();
+                let graded_count = review::count_scored(visible, state);
+                page = page.child((reviewing || graded_count > 0).then(|| {
+                    let label = if reviewing {
+                        "Back to work queue".to_owned()
+                    } else {
+                        format!("Review graded work ({graded_count})")
+                    };
+                    view()
+                        .flex_row()
+                        .child(link(label, move || ui.reviewing.set(!reviewing)))
+                }));
+                if reviewing {
+                    return page
+                        .child(review::scored(&entries, ui, graded_count))
+                        .into_element();
+                }
+
                 let has_work = visible.iter().any(|e| model::actionable(e, state));
                 page.child(queue::board(visible, state, ui, selected.is_none()))
-                    .child(review::scored(&entries, ui))
                     .child((focused.is_none() && !has_work).then(|| review::grades(&courses, ui)))
                     .into_element()
             })
@@ -243,9 +260,9 @@ fn field(label: &'static str, value: Signal<String>, keyboard: KeyboardType) -> 
     )
 }
 
-fn link(label: &'static str, callback: impl Fn() + 'static) -> impl IntoElement {
+fn link(label: impl Into<SharedString>, callback: impl Fn() + 'static) -> impl IntoElement {
     button().py_2().on_press(callback).child(
-        text(label)
+        text(label.into())
             .text_color(rgb(MINT))
             .font_weight(FontWeight::BOLD),
     )
