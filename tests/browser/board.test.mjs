@@ -27,12 +27,33 @@ test("the seven-class board preserves scores and checklist context while navigat
 
   await text("My queue").waitFor();
   await text("Algebra II / Due 12/8/2026 / 0 / 10 pts").waitFor();
+  const missingDetails = button("Details for Linear equations makeup homework");
+  const hideMissingDetails = button("Hide details for Linear equations makeup homework");
+  const homeworkCategory = text("Category: Homework");
+  assert.equal(await homeworkCategory.count(), 0);
+  await missingDetails.press("Enter");
+  await homeworkCategory.waitFor();
+  assert.equal(await hideMissingDetails.getAttribute("aria-expanded"), "true");
+  await button("Details for Linear equations upcoming quiz").click();
+  await homeworkCategory.waitFor({ state: "hidden" });
+  await text("Category: Quizzes").waitFor();
+  await button("Hide details for Linear equations upcoming quiz").click();
   const review = button("Review graded work (36)");
   assert.ok(await review.evaluate(node => node.getBoundingClientRect().bottom <= window.innerHeight));
   await review.click();
   await fill("Search graded assignments", "cell division checkpoint quiz");
   await text("Cell division checkpoint quiz").waitFor();
   await text("Biology / Due 12/4/2026 / 9 / 10 pts").waitFor();
+  await button("Details for Cell division checkpoint quiz").click();
+  await text("Category: Quizzes").waitFor();
+  await fill("Search graded assignments", "perspective participation log");
+  await text("Studio Art and Visual Design / No due date / Points possible unknown").waitFor();
+  const reportedScore = text("Skyward reports: 8 / --");
+  assert.equal(await reportedScore.count(), 0);
+  await button("Details for Perspective participation log").click();
+  await reportedScore.waitFor();
+  await button("Hide details for Perspective participation log").click();
+  await reportedScore.waitFor({ state: "hidden" });
   assert.equal(await text("Linear equations makeup homework").count(), 0);
   await button("Back to work queue").click();
   await text("Linear equations makeup homework").waitFor();
@@ -65,6 +86,7 @@ test("the seven-class board preserves scores and checklist context while navigat
     for (const item of missing) await text(item.title).waitFor();
     const upcoming = snapshot.assignments.find(item => item.key === `${courseId}-upcoming`);
     await text(upcoming.title).waitFor();
+    if (courseId === "art") assert.equal(await button(`Details for ${upcoming.title}`).count(), 0);
     assert.equal(await text(other.title).count(), 0);
   }
 

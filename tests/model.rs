@@ -92,15 +92,20 @@ fn grade_badges_use_one_mark_without_changing_reported_precision() {
 }
 
 #[test]
-fn distinguishes_zero_absence_and_known_maximum() {
-    for (input, expected) in [
-        ("0 / 10", "0 / 10 pts"),
-        ("- / 10", "10 pts possible"),
-        ("7.5 / 1,000", "7.5 / 1000 pts"),
-        ("8 / 10 Points", "8 / 10 pts"),
-        ("", "Points possible unknown"),
-        ("8 / --", "Points possible unknown"),
+fn summarizes_points_without_losing_unrepresented_scores() {
+    for (input, summary, reported) in [
+        ("0 / 10", "0 / 10 pts", None),
+        ("- / 10", "10 pts possible", None),
+        ("7.5 / 1,000", "7.5 / 1000 pts", None),
+        ("8 / 10 Points", "8 / 10 pts", None),
+        ("", "Points possible unknown", None),
+        ("— / --", "Points possible unknown", None),
+        ("8 / --", "Points possible unknown", Some("8 / --")),
+        ("Excused / 10", "10 pts possible", Some("Excused / 10")),
+        ("Incomplete", "Points possible unknown", Some("Incomplete")),
     ] {
-        assert_eq!(display_points(input), expected);
+        let points = display_points(input);
+        assert_eq!(points.summary, summary);
+        assert_eq!(points.reported, reported);
     }
 }

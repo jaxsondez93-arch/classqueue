@@ -80,7 +80,8 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard, show_cours
             "Already submitted? Mark it turned in here."
         };
         section = section.child(
-            banner(title, &first.title, &details(first, show_course))
+            banner_frame(title, &first.title)
+                .child(assignment_info(first, show_course, ui, true))
                 .child((!note.is_empty()).then(|| text(note).text_sm().text_color(rgb(0x244856))))
                 .child(controls(first, active, ui, true)),
         );
@@ -126,11 +127,7 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard, show_cours
                         .bg(rgb(SURFACE))
                         .rounded(px(14.0))
                         .child(text(entry.title.clone()).font_weight(FontWeight::BOLD))
-                        .child(
-                            text(details(entry, show_course))
-                                .text_sm()
-                                .text_color(rgb(SUBTLE)),
-                        )
+                        .child(assignment_info(entry, show_course, ui, false))
                         .child(entry.missing.then(|| {
                             text("Missing in Skyward")
                                 .text_sm()
@@ -148,6 +145,10 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard, show_cours
 }
 
 pub fn banner(label: &str, title: &str, context: &str) -> View {
+    banner_frame(label, title).child(text(context.to_owned()).text_sm().text_color(rgb(0x183643)))
+}
+
+fn banner_frame(label: &str, title: &str) -> View {
     view()
         .rounded(px(20.0))
         .bg(rgb(MINT))
@@ -165,21 +166,86 @@ pub fn banner(label: &str, title: &str, context: &str) -> View {
                 .text_2xl()
                 .font_weight(FontWeight::BOLD),
         )
-        .child(text(context.to_owned()).text_sm().text_color(rgb(0x183643)))
 }
 
-pub fn details(entry: &Assignment, show_course: bool) -> String {
+pub fn assignment_info(
+    entry: &Assignment,
+    show_course: bool,
+    ui: Dashboard,
+    featured: bool,
+) -> impl IntoElement {
     let due = if entry.due.is_empty() {
         "No due date".into()
     } else {
         format!("Due {}", entry.due)
     };
     let points = display_points(&entry.points);
-    if !show_course || entry.course.is_empty() {
-        format!("{due}  /  {points}")
+    let summary = if !show_course || entry.course.is_empty() {
+        format!("{due}  /  {}", points.summary)
     } else {
-        format!("{}  /  {due}  /  {points}", entry.course)
+        format!("{}  /  {due}  /  {}", entry.course, points.summary)
+    };
+    let color = if featured { 0x183643 } else { SUBTLE };
+    let summary = text(summary).text_sm().text_color(rgb(color));
+    let category = entry
+        .category
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    if category.is_none() && points.reported.is_none() {
+        return summary.into_element();
     }
+
+    let open = ui
+        .expanded_detail
+        .with(|key| key.as_deref() == Some(entry.key.as_str()));
+    let label = if open { "Hide details" } else { "Details" };
+    let key = entry.key.clone();
+    view()
+        .gap_1()
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(summary.flex_1().min_w(px(0.0)))
+                .child(
+                    button()
+                        .flex_none()
+                        .h(px(26.0))
+                        .justify_center()
+                        .accessibility_label(SharedString::from(format!(
+                            "{label} for {}",
+                            entry.title
+                        )))
+                        .accessibility_state(AccessibilityState {
+                            expanded: Some(open),
+                            ..AccessibilityState::default()
+                        })
+                        .on_press(move || ui.expanded_detail.set((!open).then(|| key.clone())))
+                        .child(
+                            text(label)
+                                .text_size(px(12.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(if featured { INK } else { MINT })),
+                        ),
+                ),
+        )
+        .child(open.then(|| {
+            view()
+                .gap_1()
+                .child(category.map(|name| {
+                    text(format!("Category: {name}"))
+                        .text_sm()
+                        .text_color(rgb(color))
+                }))
+                .child(points.reported.map(|reported| {
+                    text(format!("Skyward reports: {reported}"))
+                        .text_sm()
+                        .text_color(rgb(color))
+                }))
+        }))
+        .into_element()
 }
 
 fn controls(entry: &Assignment, column: Lane, ui: Dashboard, featured: bool) -> View {

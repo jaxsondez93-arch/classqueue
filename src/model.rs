@@ -161,23 +161,41 @@ pub fn actionable(entry: &Assignment, progress: &Progress) -> bool {
             .is_none()
 }
 
-pub fn display_points(raw: &str) -> String {
-    let Some((earned, possible)) = raw.trim().split_once('/') else {
-        return "Points possible unknown".into();
-    };
+pub struct DisplayedPoints<'a> {
+    pub summary: String,
+    pub reported: Option<&'a str>,
+}
+
+pub fn display_points(raw: &str) -> DisplayedPoints<'_> {
+    let raw = raw.trim();
+    let (earned, possible) = raw.split_once('/').unwrap_or((raw, ""));
     let normalized = possible.trim().to_ascii_lowercase();
-    let possible = normalized
+    let maximum = normalized
         .strip_suffix("points")
         .or_else(|| normalized.strip_suffix("pts."))
         .or_else(|| normalized.strip_suffix("pts"))
         .unwrap_or(&normalized);
-    let Some(possible) = score(possible).filter(|value| *value >= 0.0) else {
-        return "Points possible unknown".into();
+    let (summary, show_reported) = match score(maximum).filter(|value| *value >= 0.0) {
+        Some(maximum) => match score(earned) {
+            Some(earned) => (format!("{earned} / {maximum} pts"), false),
+            None => (
+                format!("{maximum} pts possible"),
+                !score_placeholder(earned),
+            ),
+        },
+        None => (
+            "Points possible unknown".into(),
+            !score_placeholder(earned) || !score_placeholder(possible),
+        ),
     };
-    match score(earned) {
-        Some(earned) => format!("{earned} / {possible} pts"),
-        None => format!("{possible} pts possible"),
+    DisplayedPoints {
+        summary,
+        reported: show_reported.then_some(raw),
     }
+}
+
+fn score_placeholder(text: &str) -> bool {
+    matches!(text.trim(), "" | "-" | "--" | "–" | "—")
 }
 
 fn score(text: &str) -> Option<f64> {
