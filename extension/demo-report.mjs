@@ -1,6 +1,6 @@
 const subjects = [
-  ["algebra", "Algebra II", "Linear equations", "B", "84.5%"],
-  ["biology", "Biology", "Cell division", "A-", "91.2%"],
+  ["algebra", "Algebra II", "Linear equations", "C", "74.85%"],
+  ["biology", "Biology", "Cell division", "C+", "77.35%"],
   ["english", "English Literature", "Poetry", "B+", "88.6%"],
   ["history", "World History", "Trade routes", "C+", "77.3%"],
   ["computing", "Computer Science", "Loops", "A", "95.5%"],

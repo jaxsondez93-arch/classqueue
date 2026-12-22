@@ -7,6 +7,9 @@ test("the seven-class board preserves scores and checklist context while navigat
   const { context, origin } = await classQueueBrowser(t);
   const panel = context.pages()[0];
   const snapshot = demoReport();
+  snapshot.courses.find(course => course.courseId === "english").categories.push({
+    name: "Oral exams", earned: 0, possible: 0, weight: null,
+  });
   await panel.goto(`${origin}/manifest.json`);
   await panel.evaluate(snapshot => chrome.storage.local.set({ snapshot }), snapshot);
   await panel.goto(`${origin}/index.html`);
@@ -33,6 +36,7 @@ test("the seven-class board preserves scores and checklist context while navigat
   assert.equal(await homeworkCategory.count(), 0);
   await missingDetails.press("Enter");
   await homeworkCategory.waitFor();
+  await text("Score: 0.00%").waitFor();
   assert.equal(await hideMissingDetails.getAttribute("aria-expanded"), "true");
   await button("Details for Linear equations upcoming quiz").click();
   await homeworkCategory.waitFor({ state: "hidden" });
@@ -46,14 +50,28 @@ test("the seven-class board preserves scores and checklist context while navigat
   await text("Biology / Due 12/4/2026 / 9 / 10 pts").waitFor();
   await button("Details for Cell division checkpoint quiz").click();
   await text("Category: Quizzes").waitFor();
+  await text("Score: 90.00%").waitFor();
+  await fill("Search graded assignments", "perspective");
+  await button("Sort by points lost").click();
+  await text("8 pts lost").waitFor();
+  const top = value => text(value).evaluate(node => node.getBoundingClientRect().top);
+  assert.ok(await top("Perspective unit test") < await top("Perspective practice"));
+  assert.ok(await top("Perspective practice") < await top("Perspective participation log"));
   await fill("Search graded assignments", "perspective participation log");
+  await text("Perspective unit test").waitFor({ state: "hidden" });
+  assert.equal(await panel.getByText(/ pts? lost$/).count(), 0);
   await text("Studio Art and Visual Design / No due date / Points possible unknown").waitFor();
   const reportedScore = text("Skyward reports: 8 / --");
   assert.equal(await reportedScore.count(), 0);
   await button("Details for Perspective participation log").click();
   await reportedScore.waitFor();
+  assert.equal(await panel.getByText(/^Score: \d/).count(), 0);
   await button("Hide details for Perspective participation log").click();
   await reportedScore.waitFor({ state: "hidden" });
+  await fill("Search graded assignments", "perspective");
+  await button("Use report order").click();
+  await text("8 pts lost").waitFor({ state: "hidden" });
+  assert.ok(await top("Perspective practice") < await top("Perspective unit test"));
   assert.equal(await text("Linear equations makeup homework").count(), 0);
   await button("Back to work queue").click();
   await text("Linear equations makeup homework").waitFor();
@@ -88,6 +106,14 @@ test("the seven-class board preserves scores and checklist context while navigat
     await text(upcoming.title).waitFor();
     if (courseId === "art") assert.equal(await button(`Details for ${upcoming.title}`).count(), 0);
     assert.equal(await text(other.title).count(), 0);
+    if (courseId === "english") {
+      await button("Grade plan").click();
+      await button("Grade breakdown").click();
+      await text("0 / 0 pts · No percentage").waitFor();
+      await text("Adjusted weight: not reported").first().waitFor();
+      assert.equal(await panel.getByText(/^Grade contribution:/).count(), 0);
+      await button("Show work").click();
+    }
   }
 
   await button("Show missing only (1)").click();
@@ -109,8 +135,10 @@ test("the seven-class board preserves scores and checklist context while navigat
   await button("Cancel").click();
   await button("Review graded work", false).click();
   await fill("Search graded assignments", "REFLECTION");
+  await button("Sort by points lost").click();
   await text("Linear equations reflection").waitFor();
   await text("No due date / 0 / 5 pts").waitFor();
+  await text("5 pts lost").waitFor();
   assert.equal(await text("Algebra II / No due date / 0 / 5 pts").count(), 0);
   assert.equal(await text("Cell division reflection").count(), 0);
   await button("Back to work queue").click();
@@ -126,8 +154,11 @@ test("the seven-class board preserves scores and checklist context while navigat
   await fill("My goal (%)", "80");
   await button("Save goal").click();
   await panel.getByText(/Goal 80%/).waitFor();
+  await panel.getByText(/Fewest assignments at full credit: 2/).waitFor();
   await button("Grade breakdown").click();
-  await panel.getByText(/Quizzes: 9 \/ 10 pts \| 20%/).waitFor();
+  await text("9 / 10 pts · 90.00%").waitFor();
+  await text("Adjusted weight: 40%").waitFor();
+  await text("Grade contribution: 18.00 percentage points").waitFor();
   await button("Try a manual scenario").click();
   await fill("Points earned so far", "40");
   await fill("Completed points possible so far", "50");

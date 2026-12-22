@@ -1,5 +1,6 @@
 use classqueue::model::{
-    Assignment, Course, Lane, Progress, actionable, class_assignments, display_points, order_next,
+    Assignment, Category, Course, Lane, Progress, actionable, class_assignments, display_points,
+    order_next,
 };
 
 #[test]
@@ -105,7 +106,62 @@ fn summarizes_points_without_losing_unrepresented_scores() {
         ("Incomplete", "Points possible unknown", Some("Incomplete")),
     ] {
         let points = display_points(input);
-        assert_eq!(points.summary, summary);
+        assert_eq!(points.to_string(), summary);
         assert_eq!(points.reported, reported);
+    }
+}
+
+#[test]
+fn computes_points_lost_only_from_known_scores() {
+    for (input, loss) in [
+        ("0 / 5", Some(5.0)),
+        ("9.5 / 10", Some(0.5)),
+        ("990 / 1,000 Points", Some(10.0)),
+        ("12 / 10", Some(0.0)),
+        ("-2 / 10", Some(12.0)),
+        ("- / 10", None),
+        ("8 / --", None),
+        ("8 / -10", None),
+        ("-1e308 / 1e308", None),
+    ] {
+        assert_eq!(display_points(input).lost(), loss, "{input}");
+    }
+}
+
+#[test]
+fn category_grade_uses_reported_weight_and_requires_graded_points() {
+    let mut category = Category {
+        name: "Labs".into(),
+        earned: 15.0,
+        possible: 20.0,
+        weight: Some(60.0),
+    };
+    let grade = category.grade().unwrap();
+    assert_eq!(grade.percent, 75.0);
+    assert_eq!(grade.contribution, Some(45.0));
+
+    category.weight = Some(0.0);
+    assert_eq!(category.grade().unwrap().contribution, Some(0.0));
+    category.weight = None;
+    let grade = category.grade().unwrap();
+    assert_eq!(grade.percent, 75.0);
+    assert_eq!(grade.contribution, None);
+
+    category.earned = 0.0;
+    category.possible = 0.0;
+    assert!(category.grade().is_none());
+}
+
+#[test]
+fn assignment_percentage_preserves_zero_and_extra_credit() {
+    for (input, percent) in [
+        ("0 / 10", Some(0.0)),
+        ("7.5 / 10", Some(75.0)),
+        ("15 / 10", Some(150.0)),
+        ("5 / 0", None),
+        ("8 / --", None),
+        ("Excused / 10", None),
+    ] {
+        assert_eq!(display_points(input).percent(), percent, "{input}");
     }
 }

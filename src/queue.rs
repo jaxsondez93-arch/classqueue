@@ -1,4 +1,6 @@
-use crate::model::{Assignment, Lane, Progress, actionable, display_points, lane, order_next};
+use crate::model::{
+    Assignment, DisplayedPoints, Lane, Progress, actionable, display_points, lane, order_next,
+};
 use crate::{Dashboard, INK, MINT, PAPER, SUBTLE, SURFACE, WARNING, browser_call, link};
 use nsh_base::button;
 use nsh_core::prelude::*;
@@ -81,7 +83,13 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard, show_cours
         };
         section = section.child(
             banner_frame(title, &first.title)
-                .child(assignment_info(first, show_course, ui, true))
+                .child(assignment_info(
+                    first,
+                    display_points(&first.points),
+                    show_course,
+                    ui,
+                    true,
+                ))
                 .child((!note.is_empty()).then(|| text(note).text_sm().text_color(rgb(0x244856))))
                 .child(controls(first, active, ui, true)),
         );
@@ -127,7 +135,13 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard, show_cours
                         .bg(rgb(SURFACE))
                         .rounded(px(14.0))
                         .child(text(entry.title.clone()).font_weight(FontWeight::BOLD))
-                        .child(assignment_info(entry, show_course, ui, false))
+                        .child(assignment_info(
+                            entry,
+                            display_points(&entry.points),
+                            show_course,
+                            ui,
+                            false,
+                        ))
                         .child(entry.missing.then(|| {
                             text("Missing in Skyward")
                                 .text_sm()
@@ -170,6 +184,7 @@ fn banner_frame(label: &str, title: &str) -> View {
 
 pub fn assignment_info(
     entry: &Assignment,
+    points: DisplayedPoints<'_>,
     show_course: bool,
     ui: Dashboard,
     featured: bool,
@@ -179,11 +194,10 @@ pub fn assignment_info(
     } else {
         format!("Due {}", entry.due)
     };
-    let points = display_points(&entry.points);
     let summary = if !show_course || entry.course.is_empty() {
-        format!("{due}  /  {}", points.summary)
+        format!("{due}  /  {points}")
     } else {
-        format!("{}  /  {due}  /  {}", entry.course, points.summary)
+        format!("{}  /  {due}  /  {points}", entry.course)
     };
     let color = if featured { 0x183643 } else { SUBTLE };
     let summary = text(summary).text_sm().text_color(rgb(color));
@@ -192,7 +206,8 @@ pub fn assignment_info(
         .as_deref()
         .map(str::trim)
         .filter(|name| !name.is_empty());
-    if category.is_none() && points.reported.is_none() {
+    let percent = points.percent();
+    if category.is_none() && points.reported.is_none() && percent.is_none() {
         return summary.into_element();
     }
 
@@ -236,6 +251,11 @@ pub fn assignment_info(
                 .gap_1()
                 .child(category.map(|name| {
                     text(format!("Category: {name}"))
+                        .text_sm()
+                        .text_color(rgb(color))
+                }))
+                .child(percent.map(|percent| {
+                    text(format!("Score: {percent:.2}%"))
                         .text_sm()
                         .text_color(rgb(color))
                 }))

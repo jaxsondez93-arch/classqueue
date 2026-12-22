@@ -1,5 +1,6 @@
 use crate::model::{
     Assignment, Course, PendingCourse, Progress, actionable, class_assignments, count_open_missing,
+    display_points,
 };
 use crate::{
     Dashboard, MINT, PAPER, SUBTLE, SURFACE, WARNING, action, field, link, queue::assignment_info,
@@ -192,22 +193,58 @@ fn title_matches(title: &str, query: &str) -> bool {
     }
 }
 
+fn loss_label(lost: f64) -> String {
+    if lost > 0.0 && lost < 0.01 {
+        return "<0.01 pts lost".into();
+    }
+    let mut label = format!("{lost:.2}");
+    label.truncate(label.trim_end_matches('0').trim_end_matches('.').len());
+    label.push_str(if label == "1" {
+        " pt lost"
+    } else {
+        " pts lost"
+    });
+    label
+}
+
 fn scored_cards(entries: &[Assignment], ui: Dashboard) -> View {
     let query = ui.review_query.with(|query| query.trim().to_lowercase());
-    let cards = ui.focus.with(|scope| {
+    let by_loss = ui.review_by_loss.get();
+    let cards: Vec<_> = ui.focus.with(|scope| {
         ui.progress.with(|state| {
-            graded(class_assignments(entries, scope.as_deref()), state)
-                .filter(|entry| title_matches(&entry.title, &query))
+            let matching = graded(class_assignments(entries, scope.as_deref()), state)
+                .filter(|entry| title_matches(&entry.title, &query));
+            let card = |entry: &Assignment, points, lost: Option<f64>| {
+                view()
+                    .bg(rgb(SURFACE))
+                    .rounded(px(12.0))
+                    .p_3()
+                    .gap_1()
+                    .child(text(entry.title.clone()).font_weight(FontWeight::BOLD))
+                    .child(assignment_info(entry, points, scope.is_none(), ui, false))
+                    .child(
+                        lost.map(|value| text(loss_label(value)).text_sm().text_color(rgb(PAPER))),
+                    )
+            };
+            if !by_loss {
+                return matching
+                    .map(|entry| card(entry, display_points(&entry.points), None))
+                    .collect();
+            }
+            let mut ranked: Vec<_> = matching
                 .map(|entry| {
-                    view()
-                        .bg(rgb(SURFACE))
-                        .rounded(px(12.0))
-                        .p_3()
-                        .gap_1()
-                        .child(text(entry.title.clone()).font_weight(FontWeight::BOLD))
-                        .child(assignment_info(entry, scope.is_none(), ui, false))
+                    let points = display_points(&entry.points);
+                    (entry, points.lost(), points)
                 })
-                .collect::<Vec<_>>()
+                .collect();
+            ranked.sort_by(|(_, a, _), (_, b, _)| match (a, b) {
+                (Some(a), Some(b)) => b.total_cmp(a),
+                _ => b.is_some().cmp(&a.is_some()),
+            });
+            ranked
+                .into_iter()
+                .map(|(entry, lost, points)| card(entry, points, lost))
+                .collect()
         })
     });
     if cards.is_empty() {
@@ -235,10 +272,27 @@ pub fn scored(entries: &Rc<Vec<Assignment>>, ui: Dashboard, count: usize) -> Vie
             ui.review_query,
             KeyboardType::Default,
         ))
-        .child(
-            text("A zero is a score. Check with your teacher before redoing work.")
-                .text_sm()
-                .text_color(rgb(SUBTLE)),
-        )
+        .child(dynamic(move || {
+            let by_loss = ui.review_by_loss.get();
+            let (toggle, note) = if by_loss {
+                (
+                    "Use report order",
+                    "Raw points, not weighted grade impact. Unknown totals come last.",
+                )
+            } else {
+                (
+                    "Sort by points lost",
+                    "A zero is a score. Check with your teacher before redoing work.",
+                )
+            };
+            view()
+                .child(
+                    view()
+                        .flex_row()
+                        .child(link(toggle, move || ui.review_by_loss.set(!by_loss))),
+                )
+                .child(text(note).text_sm().text_color(rgb(SUBTLE)))
+                .into_element()
+        }))
         .child(dynamic(move || scored_cards(&entries, ui).into_element()))
 }

@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt};
 
 pub type Progress = BTreeMap<String, Lane>;
 
@@ -85,12 +85,29 @@ pub struct Course {
     pub percent: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Category {
     pub name: String,
     pub earned: f64,
     pub possible: f64,
+    /// The adjusted percentage reported by Skyward, not the configured weight.
     pub weight: Option<f64>,
+}
+
+pub struct CategoryGrade {
+    pub percent: f64,
+    /// Percentage points contributed to the class grade.
+    pub contribution: Option<f64>,
+}
+
+impl Category {
+    pub fn grade(&self) -> Option<CategoryGrade> {
+        let percent = score_percent(self.earned, self.possible)?;
+        Some(CategoryGrade {
+            percent,
+            contribution: self.weight.map(|weight| percent * (weight / 100.0)),
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -162,36 +179,62 @@ pub fn actionable(entry: &Assignment, progress: &Progress) -> bool {
 }
 
 pub struct DisplayedPoints<'a> {
-    pub summary: String,
+    earned: Option<f64>,
+    possible: Option<f64>,
     pub reported: Option<&'a str>,
+}
+
+impl DisplayedPoints<'_> {
+    pub fn percent(&self) -> Option<f64> {
+        score_percent(self.earned?, self.possible?)
+    }
+
+    pub fn lost(&self) -> Option<f64> {
+        let lost = (self.possible? - self.earned?).max(0.0);
+        lost.is_finite().then_some(lost)
+    }
+}
+
+impl fmt::Display for DisplayedPoints<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match (self.earned, self.possible) {
+            (Some(earned), Some(possible)) => write!(f, "{earned} / {possible} pts"),
+            (_, Some(possible)) => write!(f, "{possible} pts possible"),
+            (_, None) => f.write_str("Points possible unknown"),
+        }
+    }
 }
 
 pub fn display_points(raw: &str) -> DisplayedPoints<'_> {
     let raw = raw.trim();
-    let (earned, possible) = raw.split_once('/').unwrap_or((raw, ""));
-    let normalized = possible.trim().to_ascii_lowercase();
-    let maximum = normalized
-        .strip_suffix("points")
-        .or_else(|| normalized.strip_suffix("pts."))
-        .or_else(|| normalized.strip_suffix("pts"))
-        .unwrap_or(&normalized);
-    let (summary, show_reported) = match score(maximum).filter(|value| *value >= 0.0) {
-        Some(maximum) => match score(earned) {
-            Some(earned) => (format!("{earned} / {maximum} pts"), false),
-            None => (
-                format!("{maximum} pts possible"),
-                !score_placeholder(earned),
-            ),
-        },
-        None => (
-            "Points possible unknown".into(),
-            !score_placeholder(earned) || !score_placeholder(possible),
-        ),
-    };
+    let (earned_text, possible_text) = raw.split_once('/').unwrap_or((raw, ""));
+    let maximum = possible_text.trim();
+    let number = ["points", "pts.", "pts"]
+        .into_iter()
+        .find_map(|suffix| {
+            let (number, unit) =
+                maximum.split_at_checked(maximum.len().checked_sub(suffix.len())?)?;
+            unit.eq_ignore_ascii_case(suffix).then_some(number)
+        })
+        .unwrap_or(maximum);
+    let possible = score(number).filter(|value| *value >= 0.0);
+    let earned = possible.and_then(|_| score(earned_text));
+    let show_reported = earned.is_none()
+        && (!score_placeholder(earned_text)
+            || (possible.is_none() && !score_placeholder(possible_text)));
     DisplayedPoints {
-        summary,
+        earned,
+        possible,
         reported: show_reported.then_some(raw),
     }
+}
+
+fn score_percent(earned: f64, possible: f64) -> Option<f64> {
+    if possible <= 0.0 {
+        return None;
+    }
+    let percent = (earned / possible) * 100.0;
+    percent.is_finite().then_some(percent)
 }
 
 fn score_placeholder(text: &str) -> bool {
@@ -199,6 +242,11 @@ fn score_placeholder(text: &str) -> bool {
 }
 
 fn score(text: &str) -> Option<f64> {
-    let value: f64 = text.trim().replace(',', "").parse().ok()?;
+    let text = text.trim();
+    let value: f64 = if text.contains(',') {
+        text.replace(',', "").parse().ok()?
+    } else {
+        text.parse().ok()?
+    };
     value.is_finite().then_some(value)
 }

@@ -1,5 +1,5 @@
-use crate::model::{Assignment, Course, Progress};
-use crate::{action, automatic, browser_call, field, planner_ui};
+use crate::model::{Assignment, Category, Course, Progress};
+use crate::{SUBTLE, SURFACE, action, automatic, browser_call, field, planner_ui};
 use nsh_core::prelude::*;
 use std::collections::BTreeMap;
 
@@ -14,16 +14,7 @@ pub fn panel(
     let draft = signal(saved.clone());
     let error = signal(None::<&str>);
     let expanded = signal(false);
-    let categories = course
-        .categories
-        .iter()
-        .map(|c| {
-            let weight = c
-                .weight
-                .map_or_else(|| "weight unknown".to_string(), |w| format!("{w}%"));
-            format!("{}: {} / {} pts | {weight}", c.name, c.earned, c.possible)
-        })
-        .collect::<Vec<_>>();
+    let categories = course.categories.clone();
     view()
         .bg(rgb(0x162135))
         .rounded(px(14.0))
@@ -71,11 +62,56 @@ pub fn panel(
                         },
                         move || expanded.update(|v| *v = !*v),
                     ))
-                    .child(expanded.get().then(|| text(categories.join("\n"))))
+                    .child(expanded.get().then(|| breakdown(&categories)))
                     .into_element()
             })
         }))
         .child(planner_ui::view(course, entries, draft))
+}
+
+fn breakdown(categories: &[Category]) -> View {
+    view().gap_2().child(
+        categories
+            .iter()
+            .map(|category| {
+                let grade = category.grade();
+                let points = if let Some(grade) = &grade {
+                    format!(
+                        "{} / {} pts · {:.2}%",
+                        category.earned, category.possible, grade.percent
+                    )
+                } else {
+                    format!(
+                        "{} / {} pts · No percentage",
+                        category.earned, category.possible
+                    )
+                };
+                let weight = category.weight.map_or_else(
+                    || "Adjusted weight: not reported".into(),
+                    |weight| format!("Adjusted weight: {weight}%"),
+                );
+                view()
+                    .gap_1()
+                    .rounded(px(10.0))
+                    .bg(rgb(SURFACE))
+                    .p_2()
+                    .child(text(category.name.clone()).font_weight(FontWeight::BOLD))
+                    .child(text(points).text_sm())
+                    .child(text(weight).text_sm().text_color(rgb(SUBTLE)))
+                    .child(
+                        grade
+                            .and_then(|grade| grade.contribution)
+                            .map(|contribution| {
+                                text(format!(
+                                    "Grade contribution: {contribution:.2} percentage points"
+                                ))
+                                .text_sm()
+                                .text_color(rgb(SUBTLE))
+                            }),
+                    )
+            })
+            .collect::<Vec<_>>(),
+    )
 }
 
 fn summary(target: f64, result: Result<automatic::Forecast, String>) -> View {
