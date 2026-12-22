@@ -1,11 +1,20 @@
-use crate::model::{Assignment, Course, Progress, actionable, class_assignments};
-use crate::{Dashboard, MINT, PAPER, SUBTLE, SURFACE, action, field, link, queue::details};
+use crate::model::{
+    Assignment, Course, Progress, actionable, class_assignments, count_open_missing,
+};
+use crate::{
+    Dashboard, MINT, MISSING, PAPER, SUBTLE, SURFACE, action, field, link, queue::details,
+};
 use nsh_base::button;
 use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 use std::rc::Rc;
 
-pub fn classes(courses: &[Course], ui: Dashboard) -> View {
+pub fn classes(
+    courses: &[Course],
+    entries: &[Assignment],
+    state: &Progress,
+    ui: Dashboard,
+) -> View {
     view()
         .gap_3()
         .child(
@@ -21,7 +30,9 @@ pub fn classes(courses: &[Course], ui: Dashboard) -> View {
                 .child(link("Cancel", move || ui.choosing.set(false))),
         )
         .child(action("All classes", move || ui.select(None)))
-        .child(course_list(courses, ui))
+        .child(course_list(courses, ui, |scope| {
+            count_open_missing(class_assignments(entries, Some(scope)), state)
+        }))
 }
 
 pub fn grades(courses: &[Course], ui: Dashboard) -> View {
@@ -34,7 +45,7 @@ pub fn grades(courses: &[Course], ui: Dashboard) -> View {
                     .text_sm()
                     .text_color(rgb(SUBTLE)),
             )
-            .child(course_list(courses, ui))
+            .child(course_list(courses, ui, |_| 0))
     }))
 }
 
@@ -77,12 +88,14 @@ fn grade_ring(grade: &str, percent: &str) -> View {
         )
 }
 
-fn course_list(courses: &[Course], ui: Dashboard) -> View {
+fn course_list(courses: &[Course], ui: Dashboard, count_missing: impl Fn(&str) -> usize) -> View {
     view().gap_2().child(
         courses
             .iter()
             .map(|course| {
-                let scope = course.scope().to_owned();
+                let scope = course.scope();
+                let missing = count_missing(scope);
+                let scope = scope.to_owned();
                 let grade = course.grade_label();
                 let percent = course.percent_label();
                 let long_mark = grade.chars().count() > 2;
@@ -105,6 +118,7 @@ fn course_list(courses: &[Course], ui: Dashboard) -> View {
                             .flex_1()
                             .min_w(px(0.0))
                             .pl_1()
+                            .gap_1()
                             .child(
                                 text(course.name.clone())
                                     .text_sm()
@@ -115,7 +129,21 @@ fn course_list(courses: &[Course], ui: Dashboard) -> View {
                                 long_mark.then(|| {
                                     text(grade.to_owned()).text_sm().text_color(rgb(SUBTLE))
                                 }),
-                            ),
+                            )
+                            .child((missing > 0).then(|| {
+                                view().flex_row().child(
+                                    view()
+                                        .bg(rgb(0x3d2b24))
+                                        .rounded(px(8.0))
+                                        .px_2()
+                                        .py_1()
+                                        .child(
+                                            text(format!("{missing} missing"))
+                                                .text_size(px(12.0))
+                                                .text_color(rgb(MISSING)),
+                                        ),
+                                )
+                            })),
                     )
                     .child(text(percent).text_sm().text_color(rgb(PAPER)))
                     .child(image("./icons/chevron.svg").size(px(14.0)))

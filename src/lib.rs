@@ -15,6 +15,7 @@ const INK: u32 = 0x101423;
 const PAPER: u32 = 0xf5f6ff;
 const SUBTLE: u32 = 0xaab4ca;
 const MINT: u32 = 0x78ebca;
+const MISSING: u32 = 0xffce91;
 const SURFACE: u32 = 0x1c2336;
 
 #[native_module("classqueue/app")]
@@ -80,17 +81,19 @@ pub fn App() -> impl IntoElement {
         };
         dynamic(move || {
             ui.progress.with(|state| {
+                let mut page = view().gap_3().child(ui.error.get().then(|| {
+                    text("Couldn't save that change. Try again.").text_color(rgb(0xffce91))
+                }));
+                if ui.choosing.get() {
+                    return page
+                        .child(review::classes(&courses, &entries, state, ui))
+                        .into_element();
+                }
                 let selected = ui.focus.get();
                 let visible = model::class_assignments(&entries, selected.as_deref());
                 let focused = courses
                     .iter()
                     .find(|c| Some(c.scope()) == selected.as_deref());
-                let mut page = view().gap_3().child(ui.error.get().then(|| {
-                    text("Couldn't save that change. Try again.").text_color(rgb(0xffce91))
-                }));
-                if ui.choosing.get() {
-                    return page.child(review::classes(&courses, ui)).into_element();
-                }
                 page = page.child(navigation(focused, courses.len(), ui));
                 if let Some(course) = focused {
                     let target =

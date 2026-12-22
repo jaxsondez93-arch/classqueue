@@ -13,6 +13,17 @@ test("the seven-class board preserves scores and checklist context while navigat
   const button = (name, exact = true) => panel.getByRole("button", { name, exact });
   const text = value => panel.getByText(value, { exact: true });
   const fill = (name, value) => panel.getByRole("textbox", { name }).fill(value);
+  const classes = button(/^Classes\s+7$/);
+  const classCard = name => panel.getByRole("button").filter({ has: text(name) });
+  const expectMissing = async (name, count) => {
+    const card = classCard(name);
+    if (count > 0) {
+      await card.getByText(`${count} missing`, { exact: true }).waitFor();
+    } else {
+      await card.waitFor();
+      assert.equal(await card.getByText(/^\d+ missing$/).count(), 0);
+    }
+  };
 
   await text("My queue").waitFor();
   await text("Algebra II / Due 12/8/2026 / 0 / 10 pts").waitFor();
@@ -42,14 +53,16 @@ test("the seven-class board preserves scores and checklist context while navigat
     [order[i], order[j]] = [order[j], order[i]];
   }
   for (const index of [...order, 0]) {
-    await button(/^Classes\s+7$/).click();
+    await classes.click();
     await text("Choose a class").waitFor();
-    const { courseId, name } = snapshot.courses[index];
-    await text(name).click();
+    const { courseId, name, percent } = snapshot.courses[index];
+    const missing = snapshot.assignments.filter(item => item.courseId === courseId && item.missing);
+    await expectMissing(name, missing.length);
+    if (percent) await classCard(name).getByText(percent, { exact: true }).waitFor();
+    await classCard(name).click();
     await text(name).waitFor();
-    const missing = snapshot.assignments.find(item => item.courseId === courseId && item.missing);
     const other = snapshot.assignments.find(item => item.courseId !== courseId && item.missing);
-    await text(missing.title).waitFor();
+    for (const item of missing) await text(item.title).waitFor();
     const upcoming = snapshot.assignments.find(item => item.key === `${courseId}-upcoming`);
     await text(upcoming.title).waitFor();
     assert.equal(await text(other.title).count(), 0);
@@ -58,11 +71,20 @@ test("the seven-class board preserves scores and checklist context while navigat
   await button("Show missing only (1)").click();
   await button("Start").first().click();
   await text("IN PROGRESS").waitFor();
+  await classes.click();
+  await expectMissing("Algebra II", 1);
+  await button("Cancel").click();
   await button("Mark turned in").click();
+  await classes.click();
+  await expectMissing("Algebra II", 0);
+  await button("Cancel").click();
   await button(/Turned In/).click();
   await text("Linear equations makeup homework").waitFor();
   await button("Resume").click();
   await text("IN PROGRESS").waitFor();
+  await classes.click();
+  await expectMissing("Algebra II", 1);
+  await button("Cancel").click();
   await button("Review graded work", false).click();
   await fill("Search graded assignments", "REFLECTION");
   await text("Linear equations reflection").waitFor();

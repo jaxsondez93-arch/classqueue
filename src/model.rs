@@ -130,6 +130,13 @@ pub fn class_assignments<'a>(sorted: &'a [Assignment], course: Option<&str>) -> 
     &sorted[start..start + len]
 }
 
+pub fn count_open_missing(entries: &[Assignment], progress: &Progress) -> usize {
+    entries
+        .iter()
+        .filter(|entry| entry.missing && lane(entry, progress) != Lane::TurnedIn)
+        .count()
+}
+
 pub fn actionable(entry: &Assignment, progress: &Progress) -> bool {
     entry.missing
         || lane(entry, progress) != Lane::Next
