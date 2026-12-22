@@ -36,7 +36,17 @@ async function openSkyward(tab) {
   if (!result) await chrome.storage.session.set({ notice: "guidance" });
 }
 
+export function mountDemoToolbar() {
+  for (const id of ["freshness", "sync", "options"]) document.getElementById(id).hidden = true;
+  for (const id of ["demo-mode", "exit-demo"]) document.getElementById(id).hidden = false;
+}
+
 export function mountToolbar(snapshot, clearReport) {
+  if (!snapshot) {
+    const entry = document.getElementById("demo-entry");
+    entry.prepend(document.getElementById("try-demo"));
+    entry.hidden = false;
+  }
   const sync = document.getElementById("sync");
   const syncAll = document.getElementById("sync-all");
   const cancel = document.getElementById("cancel-sync");

@@ -4,6 +4,8 @@ A read-only Alpine Skyward Chrome extension. From the Grades page it imports the
 
 ## Try it in desktop Chrome
 
+Open ClassQueue and choose **Try demo** to explore seven fictional classes without signing in. With a saved report, **Try demo** is in **Settings and help** (the three-dot menu). Demo changes reset on reload or exit and never affect your saved report, checklist, or goals.
+
 1. [Download classqueue.zip](https://github.com/casonadams/classqueue/releases/latest/download/classqueue.zip) and extract it to a folder you will keep. Do not use GitHub's source code ZIP.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the extracted folder containing `manifest.json`.
 3. Sign into Alpine Skyward yourself. Select the student and open **Grading**. Stay on the class list; there is no need to open a class.

@@ -4,23 +4,27 @@ body { display: flex; flex-direction: column; background: #101423; }
 .bar { display: flex; align-items: center; gap: 9px; padding: 14px 10px 14px 16px; }
 .identity { flex: 1; min-width: 0; }
 .identity strong { font-size: 17px; letter-spacing: -.55px; }
-#freshness { display: block; font-size: 11px; color: #aab4ca; }
-#toolbar button { font: 650 13px system-ui, sans-serif; cursor: pointer; border: 0; border-radius: 12px; }
-#toolbar button:hover { filter: brightness(1.13); }
-#toolbar button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.identity :is(time, small):not([hidden]) { display: block; font-size: 11px; color: #aab4ca; }
+#toolbar :is(button, a) { font: 650 13px system-ui, sans-serif; cursor: pointer; border: 0; border-radius: 12px; }
+#toolbar a { text-decoration: none; }
+#toolbar :is(button, a):hover { filter: brightness(1.13); }
+#toolbar :is(button, a):focus-visible { outline: 2px solid white; outline-offset: 2px; }
 #toolbar button:disabled { opacity: .8; cursor: progress; }
 #sync { background: #78ebca; color: #101423; padding: 10px 12px; display: flex; align-items: center; gap: 6px; }
 #sync:not([data-mode=sync]) svg { display: none; }
 #sync:disabled svg { animation: spin 1s linear infinite; }
 #options { color: #d5daef; background: transparent; padding: 8px 4px; display: flex; }
 #options[aria-expanded=true], #options:hover { background: #293145; }
+#sync[hidden], #options[hidden] { display: none; }
 #feedback:not(:empty), #settings { border-radius: 12px; padding: 12px; margin: 0 16px 12px; background: #1f283e; font-size: 13px; }
 #feedback { color: #ffd29c; overflow-wrap: anywhere; }
 #feedback[data-busy=true] { color: #78ebca; }
 #settings p { color: #c2cce2; margin: 6px 0 12px; }
 .report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.report-actions button { padding: 10px 14px; }
-#sync-all, #cancel-sync { background: #344360; color: #f5f6ff; }
+.report-actions :is(button, a), #exit-demo, #demo-entry a { padding: 10px 14px; }
+#demo-entry:not([hidden]) { display: flex; align-items: center; gap: 10px; margin: 0 16px 12px; font-size: 13px; color: #c2cce2; }
+#try-demo, #exit-demo { white-space: nowrap; }
+#sync-all, #cancel-sync, #try-demo, #exit-demo { background: #344360; color: #f5f6ff; }
 #cancel-sync { margin: 0 16px 12px; padding: 10px 14px; }
 #clear { background: #402935; color: #ffbfcb; }
 @media (max-width: 335px) { .bar { gap: 6px; padding-left: 12px; } #sync { padding: 9px; } .identity strong { font-size: 15px; } }

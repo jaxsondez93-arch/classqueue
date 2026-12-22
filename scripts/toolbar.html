@@ -1,7 +1,12 @@
 <header id="toolbar">
   <div class="bar">
     <img src="./icons/classqueue.svg" alt="" width="36" height="36">
-    <div class="identity"><strong>ClassQueue</strong><time id="freshness"></time></div>
+    <div class="identity">
+      <strong>ClassQueue</strong>
+      <time id="freshness"></time>
+      <small id="demo-mode" hidden>Demo · changes aren’t saved</small>
+    </div>
+    <a id="exit-demo" href="./index.html" hidden>Exit demo</a>
     <button id="sync" disabled>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6M21 14a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/></svg>
       <span>Sync</span>
@@ -12,11 +17,13 @@
   </div>
   <div id="feedback" role="status" aria-live="polite"></div>
   <button id="cancel-sync" hidden>Cancel sync</button>
+  <div id="demo-entry" hidden><span>Sample classes · no sign-in</span></div>
   <div id="settings" hidden>
     <strong>How to sync</strong>
     <p>In Skyward, go to Home, then Grading. Pick one student, leave the class list open and press Sync.</p>
     <p>Grades and goals stay in this browser. Your checklist never submits schoolwork.</p>
     <div class="report-actions">
+      <a id="try-demo" href="?demo">Try demo</a>
       <button id="sync-all" hidden>Sync all classes</button>
       <button id="clear" hidden>Clear saved report</button>
     </div>

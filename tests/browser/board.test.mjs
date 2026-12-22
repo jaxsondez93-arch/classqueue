@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { demoReport } from "./demo-report.mjs";
+import { demoReport } from "../../extension/demo-report.mjs";
 import { classQueueBrowser } from "./harness.mjs";
 
 test("the seven-class board preserves scores and checklist context while navigating", { timeout: 35_000 }, async t => {
@@ -142,4 +142,81 @@ test("the seven-class board preserves scores and checklist context while navigat
   await text("Algebra II").waitFor();
   await panel.getByText(/Goal 80%/).waitFor();
   await text("IN PROGRESS").waitFor();
+});
+
+test("the playable demo resets independently of saved reports, goals, and checklist moves", { timeout: 25_000 }, async t => {
+  const { context, origin } = await classQueueBrowser(t);
+  const panel = context.pages()[0];
+  const button = name => panel.getByRole("button", { name, exact: true });
+  const link = name => panel.getByRole("link", { name, exact: true });
+  const text = value => panel.getByText(value, { exact: true });
+  const goal = panel.getByRole("textbox", { name: "My goal (%)" });
+  const classes = button(/^Classes\s+7$/);
+  const choose = async name => {
+    await classes.click();
+    await panel.getByRole("button").filter({ has: text(name) }).click();
+  };
+
+  await panel.goto(`${origin}/index.html`);
+  await link("Try demo").click();
+  await text("My queue").waitFor();
+  await classes.waitFor();
+  await text("Demo · changes aren’t saved").waitFor();
+  assert.equal(await button("Sync").count(), 0);
+  assert.equal(await button("Settings and help").count(), 0);
+  await link("Exit demo").click();
+  await text("One class at a time.").waitFor();
+
+  // Share IDs with the demo so a storage mix-up affects the actual saved plan.
+  const snapshot = {
+    capturedAt: "2026-12-18T16:00:00Z",
+    courses: [{ courseId: "algebra", name: "Saved Algebra", grade: "C", percent: "72%" }],
+    assignments: [{
+      key: "algebra-late", courseId: "algebra", course: "Saved Algebra", title: "Saved worksheet",
+      due: "", points: "0 / 10", missing: true,
+    }],
+  };
+  const storagePage = await context.newPage();
+  await storagePage.goto(`${origin}/manifest.json`);
+  await storagePage.evaluate(async snapshot => {
+    localStorage.setItem("classqueue-focus", "algebra");
+    localStorage.setItem("classqueue-progress:algebra-late", "TurnedIn");
+    localStorage.setItem("classqueue-target:algebra", "72");
+    await chrome.storage.local.set({ snapshot });
+  }, snapshot);
+  await panel.bringToFront();
+  await text("Saved worksheet").waitFor();
+  await button("Settings and help").click();
+  await link("Try demo").click();
+  await text("My queue").waitFor();
+
+  await choose("Algebra II");
+  await text("Linear equations makeup homework").waitFor();
+  await button("Start").first().click();
+  await text("IN PROGRESS").waitFor();
+  await button("Grade plan").click();
+  assert.equal(await goal.inputValue(), "");
+  await goal.fill("80");
+  await button("Save goal").click();
+  await text("Saved goal: 80%").waitFor();
+
+  snapshot.assignments[0].title = "Updated saved worksheet";
+  await storagePage.evaluate(snapshot => chrome.storage.local.set({ snapshot }), snapshot);
+  await button("Show work").click();
+  await text("IN PROGRESS").waitFor();
+
+  await panel.reload();
+  await text("My queue").waitFor();
+  await text("Linear equations makeup homework").waitFor();
+  assert.equal(await text("IN PROGRESS").count(), 0);
+  await choose("Algebra II");
+  await button("Grade plan").click();
+  assert.equal(await goal.inputValue(), "");
+  await choose("Biology");
+
+  await link("Exit demo").click();
+  await text("Saved Algebra").waitFor();
+  await text("Updated saved worksheet").waitFor();
+  await panel.getByText(/Goal 72%/).waitFor();
+  await button("Resume").waitFor();
 });
