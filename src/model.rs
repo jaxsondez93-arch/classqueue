@@ -64,6 +64,14 @@ pub struct Snapshot {
     #[serde(default)]
     pub courses: Vec<Course>,
     pub assignments: Vec<Assignment>,
+    #[serde(default)]
+    pub pending: Vec<PendingCourse>,
+}
+
+#[derive(Deserialize)]
+pub struct PendingCourse {
+    #[serde(rename = "courseId")]
+    course_id: String,
 }
 
 #[derive(Deserialize)]
@@ -108,6 +116,12 @@ impl Assignment {
 impl Course {
     pub fn scope(&self) -> &str {
         self.course_id.as_deref().unwrap_or(&self.name)
+    }
+
+    pub fn has_older_report(&self, pending: &[PendingCourse]) -> bool {
+        self.course_id
+            .as_ref()
+            .is_some_and(|id| pending.iter().any(|course| &course.course_id == id))
     }
 
     pub fn grade_label(&self) -> &str {

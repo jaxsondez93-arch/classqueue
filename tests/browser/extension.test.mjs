@@ -24,6 +24,8 @@ function gradebook(slow) {
     }).join("")}</tbody></table>
     ${classes.map(([id, , rows]) => `<section id="${id}" class="detailsPanel" hidden>
       <button data-click-action="detailsPanel.close" onclick="this.parentElement.hidden = true">Close</button>
+      <div class="grademarkWithPercentage__container"><span class="gradeMarkLabel">B</span></div>
+      <div class="decorativeLabel header labelColor">88%</div>
       <div class="GradeBucketAssignmentsSegmentedInnerContainer"><div class="browse">
         <table><thead><tr class="unlockedHeaderTableRow"><th>Description</th><th>Due Date</th><th>Points Earned</th></tr></thead></table>
         <table class="unlockedBrowseTable"><tbody>${rows}</tbody></table>
@@ -31,25 +33,32 @@ function gradebook(slow) {
     </section>`).join("")}`;
 }
 
+async function openGrades(context, render) {
+  await context.route("https://skyq.alpinedistrict.org/**", route => route.request().url() === grades
+    ? route.fulfill({ contentType: "text/html; charset=utf-8", body: render() })
+    : route.abort());
+  const skyward = context.pages()[0];
+  await skyward.goto(grades);
+  return skyward;
+}
+
+async function startSync(skyward, panel, label = "Sync") {
+  // Invoke the real button without taking focus away from the source Grades tab.
+  await skyward.bringToFront();
+  await panel.locator("#sync:enabled")
+    .and(panel.getByRole("button", { name: label, exact: true }))
+    .evaluate(button => button.click());
+}
+
 test("the packaged extension keeps saved work through cancellation and clears it on request", { timeout: 25_000 }, async t => {
   const { context, origin } = await classQueueBrowser(t);
 
   let slow = false;
-  await context.route("https://skyq.alpinedistrict.org/**", route => route.request().url() === grades
-    ? route.fulfill({ contentType: "text/html; charset=utf-8", body: gradebook(slow) })
-    : route.abort());
-  const skyward = context.pages()[0];
-  await skyward.goto(grades);
+  const skyward = await openGrades(context, () => gradebook(slow));
   const panel = await context.newPage();
   await panel.goto(`${origin}/index.html`);
-
-  // The panel uses the active tab as its source. Invoke its real button without focusing the panel tab.
-  const startSync = async () => {
-    await skyward.bringToFront();
-    await panel.locator("#sync:enabled").evaluate(button => button.click());
-  };
   await panel.getByText("One class at a time.", { exact: true }).waitFor();
-  await startSync();
+  await startSync(skyward, panel);
   await panel.getByText("Missing quiz", { exact: true }).waitFor();
   await panel.getByText("Unscored worksheet", { exact: true }).waitFor();
   await panel.getByText("START HERE / MISSING", { exact: true }).waitFor();
@@ -79,7 +88,7 @@ test("the packaged extension keeps saved work through cancellation and clears it
   assert.equal(await panel.getByText("Later missing worksheet", { exact: true }).count(), 0);
 
   slow = true;
-  await startSync();
+  await startSync(skyward, panel);
   await panel.getByText("Reading class 1 of 2: Algebra. Keep Grades open.", { exact: true }).waitFor();
   await skyward.locator("iframe").waitFor({ state: "attached" });
   await panel.getByRole("button", { name: "Cancel sync" }).click();
@@ -94,4 +103,50 @@ test("the packaged extension keeps saved work through cancellation and clears it
   await Promise.all([panel.getByRole("button", { name: "Clear saved report" }).click(), confirm]);
   await panel.getByText("One class at a time.", { exact: true }).waitFor();
   assert.equal(await panel.evaluate(() => Object.keys(localStorage).some(key => key.startsWith("classqueue-progress"))), false);
+});
+
+test("a retained grade is marked older until its class is retried", { timeout: 25_000 }, async t => {
+  const { context, origin } = await classQueueBrowser(t);
+  const skyward = await openGrades(context, () => gradebook(false));
+  const panel = await context.newPage();
+  await panel.goto(`${origin}/manifest.json`);
+  await panel.evaluate(() => chrome.storage.local.set({
+    snapshot: {
+      capturedAt: "2026-12-18T16:00:00Z",
+      courses: [
+        { courseId: "algebra", name: "Algebra", grade: "A", percent: "93%" },
+        { courseId: "geometry", name: "Geometry", grade: "C", percent: "74%" },
+      ],
+      assignments: [
+        { key: "old-problem", courseId: "geometry", course: "Geometry", title: "Saved problem set", due: "", points: "- / 10", missing: false },
+      ],
+      pending: [{ courseId: "geometry", name: "Geometry" }],
+    },
+  }));
+  await panel.goto(`${origin}/index.html`);
+
+  const freshness = panel.locator("#freshness");
+  const classes = panel.getByRole("button", { name: /^Classes\s+2$/ });
+  const course = name => panel.getByRole("button").filter({ has: panel.getByText(name, { exact: true }) });
+  const older = panel.getByText("Older report", { exact: true });
+  const warning = panel.getByText("This class didn’t update. Showing an older report.", { exact: true });
+  await freshness.filter({ hasText: /^Partial sync / }).waitFor();
+  await classes.click();
+  await course("Geometry").getByText("74%", { exact: true }).waitFor();
+  await course("Geometry").getByText("Older report", { exact: true }).waitFor();
+  assert.equal(await course("Algebra").getByText("Older report", { exact: true }).count(), 0);
+
+  await course("Geometry").click();
+  await warning.waitFor();
+  await panel.getByText(/^C\s+74%$/).waitFor();
+  await panel.getByText("Saved problem set", { exact: true }).waitFor();
+  await startSync(skyward, panel, "Retry");
+
+  await freshness.filter({ hasText: /^Synced / }).waitFor();
+  await panel.getByText(/^B\s+88%$/).waitFor();
+  assert.equal(await warning.count(), 0);
+  await classes.click();
+  await course("Geometry").getByText("88%", { exact: true }).waitFor();
+  await course("Algebra").getByText("93%", { exact: true }).waitFor();
+  assert.equal(await older.count(), 0);
 });

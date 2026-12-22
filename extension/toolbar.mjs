@@ -1,9 +1,9 @@
 import { isSyncPending } from "./reports.mjs";
 import { origin, isGrades } from "./skyward.mjs";
 
-function updateTime(capturedAt) {
+function updateTime(snapshot) {
   const time = document.getElementById("freshness");
-  const date = new Date(capturedAt);
+  const date = new Date(snapshot?.capturedAt);
   if (!Number.isFinite(date.valueOf())) {
     time.textContent = "Not synced yet";
     return;
@@ -13,7 +13,7 @@ function updateTime(capturedAt) {
   const minutes = Math.max(0, Math.floor((Date.now() - date) / 60000));
   const age = minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago`
     : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`;
-  time.textContent = `Synced ${age}`;
+  time.textContent = `${snapshot.pending?.length ? "Partial sync" : "Synced"} ${age}`;
 }
 
 async function openSkyward(tab) {
@@ -166,7 +166,7 @@ export function mountToolbar(snapshot, clearReport) {
     if (tab.active && (change.url || change.status === "complete")) refreshToolbar();
   });
   chrome.storage.session.onChanged.addListener(refreshToolbar);
-  updateTime(snapshot?.capturedAt);
-  if (snapshot) setInterval(() => updateTime(snapshot.capturedAt), 30000);
+  updateTime(snapshot);
+  if (snapshot) setInterval(() => updateTime(snapshot), 30000);
   refreshToolbar();
 }

@@ -1,5 +1,5 @@
 use crate::model::{Assignment, Lane, Progress, actionable, display_points, lane, order_next};
-use crate::{Dashboard, INK, MINT, MISSING, PAPER, SUBTLE, SURFACE, browser_call, link};
+use crate::{Dashboard, INK, MINT, PAPER, SUBTLE, SURFACE, WARNING, browser_call, link};
 use nsh_base::button;
 use nsh_core::prelude::*;
 
@@ -134,7 +134,7 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard, show_cours
                         .child(entry.missing.then(|| {
                             text("Missing in Skyward")
                                 .text_sm()
-                                .text_color(rgb(MISSING))
+                                .text_color(rgb(WARNING))
                         }))
                         .child(controls(entry, active, ui, false))
                 })

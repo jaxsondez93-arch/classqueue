@@ -15,7 +15,7 @@ const INK: u32 = 0x101423;
 const PAPER: u32 = 0xf5f6ff;
 const SUBTLE: u32 = 0xaab4ca;
 const MINT: u32 = 0x78ebca;
-const MISSING: u32 = 0xffce91;
+const WARNING: u32 = 0xffce91;
 const SURFACE: u32 = 0x1c2336;
 
 #[native_module("classqueue/app")]
@@ -63,6 +63,7 @@ pub fn App() -> impl IntoElement {
             .sort_by(|a, b| (a.scope(), !a.missing).cmp(&(b.scope(), !b.missing)));
         let courses = snapshot.courses;
         let entries = Rc::new(snapshot.assignments);
+        let pending = snapshot.pending;
         let targets = signal(board.targets);
         let ui = Dashboard {
             focus: signal(
@@ -82,11 +83,11 @@ pub fn App() -> impl IntoElement {
         dynamic(move || {
             ui.progress.with(|state| {
                 let mut page = view().gap_3().child(ui.error.get().then(|| {
-                    text("Couldn't save that change. Try again.").text_color(rgb(0xffce91))
+                    text("Couldn't save that change. Try again.").text_color(rgb(WARNING))
                 }));
                 if ui.choosing.get() {
                     return page
-                        .child(review::classes(&courses, &entries, state, ui))
+                        .child(review::classes(&courses, &pending, &entries, state, ui))
                         .into_element();
                 }
                 let selected = ui.focus.get();
@@ -98,7 +99,12 @@ pub fn App() -> impl IntoElement {
                 if let Some(course) = focused {
                     let target =
                         targets.with(|map| map.get(course.scope()).cloned().unwrap_or_default());
-                    page = page.child(course_header(course, &target, ui.planning));
+                    page = page.child(course_header(
+                        course,
+                        &target,
+                        ui.planning,
+                        course.has_older_report(&pending),
+                    ));
                     if ui.planning.get() {
                         return page
                             .child(goal::panel(course, visible, state, targets))
@@ -125,7 +131,10 @@ pub fn App() -> impl IntoElement {
 
                 let has_work = visible.iter().any(|e| model::actionable(e, state));
                 page.child(queue::board(visible, state, ui, selected.is_none()))
-                    .child((focused.is_none() && !has_work).then(|| review::grades(&courses, ui)))
+                    .child(
+                        (focused.is_none() && !has_work)
+                            .then(|| review::grades(&courses, &pending, ui)),
+                    )
                     .into_element()
             })
         })
@@ -166,7 +175,7 @@ fn navigation(course: Option<&Course>, count: usize, ui: Dashboard) -> View {
     }))
 }
 
-fn course_header(course: &Course, target: &str, planning: Signal<bool>) -> View {
+fn course_header(course: &Course, target: &str, planning: Signal<bool>, older: bool) -> View {
     let status = if target.is_empty() {
         String::new()
     } else {
@@ -179,6 +188,11 @@ fn course_header(course: &Course, target: &str, planning: Signal<bool>) -> View 
                 .text_xl()
                 .font_weight(FontWeight::BOLD),
         )
+        .child(older.then(|| {
+            text("This class didn’t update. Showing an older report.")
+                .text_sm()
+                .text_color(rgb(WARNING))
+        }))
         .child(
             view()
                 .flex_row()

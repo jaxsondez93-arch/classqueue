@@ -1,8 +1,8 @@
 use crate::model::{
-    Assignment, Course, Progress, actionable, class_assignments, count_open_missing,
+    Assignment, Course, PendingCourse, Progress, actionable, class_assignments, count_open_missing,
 };
 use crate::{
-    Dashboard, MINT, MISSING, PAPER, SUBTLE, SURFACE, action, field, link, queue::details,
+    Dashboard, MINT, PAPER, SUBTLE, SURFACE, WARNING, action, field, link, queue::details,
 };
 use nsh_base::button;
 use nsh_core::element::ImageSrc;
@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 pub fn classes(
     courses: &[Course],
+    pending: &[PendingCourse],
     entries: &[Assignment],
     state: &Progress,
     ui: Dashboard,
@@ -30,12 +31,12 @@ pub fn classes(
                 .child(link("Cancel", move || ui.choosing.set(false))),
         )
         .child(action("All classes", move || ui.select(None)))
-        .child(course_list(courses, ui, |scope| {
+        .child(course_list(courses, pending, ui, |scope| {
             count_open_missing(class_assignments(entries, Some(scope)), state)
         }))
 }
 
-pub fn grades(courses: &[Course], ui: Dashboard) -> View {
+pub fn grades(courses: &[Course], pending: &[PendingCourse], ui: Dashboard) -> View {
     view().child((!courses.is_empty()).then(|| {
         view()
             .gap_2()
@@ -45,7 +46,7 @@ pub fn grades(courses: &[Course], ui: Dashboard) -> View {
                     .text_sm()
                     .text_color(rgb(SUBTLE)),
             )
-            .child(course_list(courses, ui, |_| 0))
+            .child(course_list(courses, pending, ui, |_| 0))
     }))
 }
 
@@ -88,13 +89,32 @@ fn grade_ring(grade: &str, percent: &str) -> View {
         )
 }
 
-fn course_list(courses: &[Course], ui: Dashboard, count_missing: impl Fn(&str) -> usize) -> View {
+fn course_warning(label: impl Into<SharedString>) -> View {
+    view()
+        .bg(rgb(0x3d2b24))
+        .rounded(px(8.0))
+        .px_2()
+        .py_1()
+        .child(
+            text(label.into())
+                .text_size(px(12.0))
+                .text_color(rgb(WARNING)),
+        )
+}
+
+fn course_list(
+    courses: &[Course],
+    pending: &[PendingCourse],
+    ui: Dashboard,
+    count_missing: impl Fn(&str) -> usize,
+) -> View {
     view().gap_2().child(
         courses
             .iter()
             .map(|course| {
                 let scope = course.scope();
                 let missing = count_missing(scope);
+                let older = course.has_older_report(pending);
                 let scope = scope.to_owned();
                 let grade = course.grade_label();
                 let percent = course.percent_label();
@@ -130,19 +150,16 @@ fn course_list(courses: &[Course], ui: Dashboard, count_missing: impl Fn(&str) -
                                     text(grade.to_owned()).text_sm().text_color(rgb(SUBTLE))
                                 }),
                             )
-                            .child((missing > 0).then(|| {
-                                view().flex_row().child(
-                                    view()
-                                        .bg(rgb(0x3d2b24))
-                                        .rounded(px(8.0))
-                                        .px_2()
-                                        .py_1()
-                                        .child(
-                                            text(format!("{missing} missing"))
-                                                .text_size(px(12.0))
-                                                .text_color(rgb(MISSING)),
-                                        ),
-                                )
+                            .child((missing > 0 || older).then(|| {
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .gap_1()
+                                    .child(
+                                        (missing > 0)
+                                            .then(|| course_warning(format!("{missing} missing"))),
+                                    )
+                                    .child(older.then(|| course_warning("Older report")))
                             })),
                     )
                     .child(text(percent).text_sm().text_color(rgb(PAPER)))
