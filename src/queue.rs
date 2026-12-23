@@ -74,12 +74,11 @@ pub fn board(entries: &[Assignment], state: &Progress, ui: Dashboard, show_cours
             (_, true) => "START HERE  /  MISSING",
             _ => "UP NEXT  /  UNSCORED",
         };
-        let note = if active == Lane::Working {
-            ""
-        } else if first.missing {
-            "Check that late work is accepted."
-        } else {
-            "Already submitted? Mark it turned in here."
+        let note = match (active, first.missing) {
+            (Lane::Working, true) => "Missing in Skyward",
+            (Lane::Working, false) => "",
+            (_, true) => "Check that late work is accepted.",
+            _ => "Already submitted? Mark it turned in here.",
         };
         section = section.child(
             banner_frame(title, &first.title)
@@ -207,8 +206,22 @@ pub fn assignment_info(
         .map(str::trim)
         .filter(|name| !name.is_empty());
     let percent = points.percent();
-    if category.is_none() && points.reported.is_none() && percent.is_none() {
-        return summary.into_element();
+    let absent = entry.absent.then(|| {
+        text("Absent in Skyward")
+            .text_sm()
+            .text_color(rgb(if featured { color } else { WARNING }))
+    });
+    if category.is_none()
+        && points.reported.is_none()
+        && percent.is_none()
+        && entry.letter_grade.is_none()
+        && entry.attempts.is_none()
+    {
+        return if absent.is_some() {
+            view().gap_1().child(summary).child(absent).into_element()
+        } else {
+            summary.into_element()
+        };
     }
 
     let open = ui
@@ -246,24 +259,30 @@ pub fn assignment_info(
                         ),
                 ),
         )
+        .child(absent)
         .child(open.then(|| {
+            let detail = |value: String| text(value).text_sm().text_color(rgb(color));
             view()
                 .gap_1()
-                .child(category.map(|name| {
-                    text(format!("Category: {name}"))
-                        .text_sm()
-                        .text_color(rgb(color))
-                }))
-                .child(percent.map(|percent| {
-                    text(format!("Score: {percent:.2}%"))
-                        .text_sm()
-                        .text_color(rgb(color))
-                }))
-                .child(points.reported.map(|reported| {
-                    text(format!("Skyward reports: {reported}"))
-                        .text_sm()
-                        .text_color(rgb(color))
-                }))
+                .child(category.map(|name| detail(format!("Category: {name}"))))
+                .child(percent.map(|percent| detail(format!("Score: {percent:.2}%"))))
+                .child(
+                    entry
+                        .letter_grade
+                        .as_deref()
+                        .map(|grade| detail(format!("Letter grade: {grade}"))),
+                )
+                .child(
+                    entry
+                        .attempts
+                        .as_deref()
+                        .map(|attempts| detail(format!("Attempts: {attempts}"))),
+                )
+                .child(
+                    points
+                        .reported
+                        .map(|reported| detail(format!("Skyward reports: {reported}"))),
+                )
         }))
         .into_element()
 }

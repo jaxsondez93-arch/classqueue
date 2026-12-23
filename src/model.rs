@@ -121,7 +121,12 @@ pub struct Assignment {
     pub course: String,
     pub due: String,
     pub points: String,
+    #[serde(rename = "letterGrade")]
+    pub letter_grade: Option<String>,
+    pub attempts: Option<String>,
     pub missing: bool,
+    #[serde(default)]
+    pub absent: bool,
 }
 
 impl Assignment {

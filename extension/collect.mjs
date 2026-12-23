@@ -44,17 +44,34 @@ export async function collectReport(gradesUrls, retryPlan, syncId) {
       ? { assignments: [], categories: [] } : null;
   }
 
-  const missingLabel = /^missing(?: assignment)?$/i;
-  const hasMissingLabel = (node) =>
-    missingLabel.test(node.getAttribute("title")?.trim() ?? "") ||
-    missingLabel.test(node.getAttribute("aria-label")?.trim() ?? "");
-
-  function isMarkedMissing(row) {
-    if (hasMissingLabel(row)) return true;
-    for (const node of row.querySelectorAll("[title], [aria-label]")) {
-      if (hasMissingLabel(node)) return true;
+  function assignmentFlags(row, status) {
+    let missing = false;
+    let absent = false;
+    const mark = text => {
+      switch (text?.trim().toLowerCase()) {
+        case "missing":
+        case "missing assignment":
+          missing = true;
+          break;
+        case "absent":
+        case "absent assignment":
+          absent = true;
+          break;
+      }
+    };
+    const markLabels = node => {
+      mark(node.getAttribute("title"));
+      mark(node.getAttribute("aria-label"));
+    };
+    mark(status);
+    markLabels(row);
+    if (!missing || !absent) {
+      for (const node of row.querySelectorAll("[title], [aria-label]")) {
+        markLabels(node);
+        if (missing && absent) break;
+      }
     }
-    return false;
+    return { missing, absent };
   }
 
   function readAssignments(openPanel, course, courseId) {
@@ -70,6 +87,10 @@ export async function collectReport(gradesUrls, retryPlan, syncId) {
     const due = columns.indexOf("due date");
     const points = columns.indexOf("points earned");
     if (description < 0) return emptyAssignments(grid);
+    const letter = columns.findIndex(name => name === "letter grade" || name === "grade mark");
+    const grade = letter < 0 ? columns.indexOf("grade") : letter;
+    const attempts = columns.findIndex(name => name === "attempts" || name === "attempt count" || name === "number of attempts");
+    const status = columns.findIndex(name => name === "status" || name === "assignment status");
 
     const assignments = [];
     const categories = [];
@@ -95,9 +116,16 @@ export async function collectReport(gradesUrls, retryPlan, syncId) {
         if (!link?.dataset.assignmentId) continue;
         const title = label(cell);
         if (!title) continue;
-        const missing = isMarkedMissing(row);
+        const { missing, absent } = assignmentFlags(row, label(row.cells[status]));
+        const mark = label(row.cells[grade]);
+        const count = label(row.cells[attempts]);
         const key = JSON.stringify([link.dataset.studentSectionId || courseId, link.dataset.assignmentId]);
-        assignments.push({ key, course, courseId, title, due: label(row.cells[due]), points: label(row.cells[points]), missing, category });
+        assignments.push({
+          key, course, courseId, title, category, missing, absent,
+          due: label(row.cells[due]), points: label(row.cells[points]),
+          letterGrade: /^[a-z][+-]?$/i.test(mark) ? mark : undefined,
+          attempts: /^\d+(?:\s*\/\s*\d+|\s+of\s+\d+)?$/i.test(count) ? count : undefined,
+        });
       }
     }
     return assignments.length || categories.length ? { assignments, categories } : emptyAssignments(grid);

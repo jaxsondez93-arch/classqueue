@@ -104,7 +104,10 @@ test("the seven-class board preserves scores and checklist context while navigat
     for (const item of missing) await text(item.title).waitFor();
     const upcoming = snapshot.assignments.find(item => item.key === `${courseId}-upcoming`);
     await text(upcoming.title).waitFor();
-    if (courseId === "art") assert.equal(await button(`Details for ${upcoming.title}`).count(), 0);
+    if (courseId === "art") {
+      await text("Absent in Skyward").waitFor();
+      assert.equal(await button(`Details for ${upcoming.title}`).count(), 0);
+    }
     assert.equal(await text(other.title).count(), 0);
     if (courseId === "english") {
       await button("Grade plan").click();

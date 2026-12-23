@@ -7,12 +7,12 @@ const grades = "https://skyq.alpinedistrict.org/Student/Grading/StudentSection/F
 function gradebook(slow) {
   const classes = [
     ["algebra", "Algebra", `
-      <tr><td><a data-assignment-id="worksheet">Unscored worksheet</a></td><td>11/30/2026</td><td>- / 10</td></tr>
-      <tr><td><a data-assignment-id="test">Algebra test</a></td><td></td><td>8 / 10</td></tr>
-      <tr aria-label="Missing"><td><a data-assignment-id="late">Later missing worksheet</a></td><td>1/2/2027</td><td>0 / 10</td></tr>`],
+      <tr><td><a data-assignment-id="worksheet">Unscored worksheet</a></td><td>11/30/2026</td><td>- / 10</td><td>—</td><td>--</td><td>Absent</td></tr>
+      <tr aria-label="Not absent"><td><a data-assignment-id="test">Algebra test</a></td><td></td><td>8 / 10</td><td>A-</td><td>2 / 3</td><td></td></tr>
+      <tr><td><a data-assignment-id="late">Later missing worksheet</a></td><td>1/2/2027</td><td>0 / 10</td><td></td><td></td><td>Missing</td></tr>`],
     ["geometry", "Geometry", `
-      <tr aria-label="Missing assignment"><td><a data-assignment-id="quiz">Missing quiz</a></td><td>12/31/2026</td><td>0 / 10</td></tr>
-      <tr aria-label="Not missing"><td><a data-assignment-id="project">Café project</a></td><td></td><td>0 / 10</td></tr>`],
+      <tr aria-label="Missing assignment"><td><a data-assignment-id="quiz">Missing quiz</a></td><td>12/31/2026</td><td>0 / 10</td><td></td><td></td><td></td></tr>
+      <tr aria-label="Not missing"><td><a data-assignment-id="project">Café project</a><span title="Absent"></span></td><td></td><td>0 / 10</td><td>0%</td><td>0</td><td></td></tr>`],
   ];
   return `<!doctype html>
     <table><tbody>${classes.map(([id, name]) => {
@@ -27,7 +27,7 @@ function gradebook(slow) {
       <div class="grademarkWithPercentage__container"><span class="gradeMarkLabel">B</span></div>
       <div class="decorativeLabel header labelColor">88%</div>
       <div class="GradeBucketAssignmentsSegmentedInnerContainer"><div class="browse">
-        <table><thead><tr class="unlockedHeaderTableRow"><th>Description</th><th>Due Date</th><th>Points Earned</th></tr></thead></table>
+        <table><thead><tr class="unlockedHeaderTableRow"><th>Description</th><th>Due Date</th><th>Points Earned</th><th>Letter Grade</th><th>Attempts</th><th>Status</th></tr></thead></table>
         <table class="unlockedBrowseTable"><tbody>${rows}</tbody></table>
       </div></div>
     </section>`).join("")}`;
@@ -60,8 +60,18 @@ test("the packaged extension keeps saved work through cancellation and clears it
   await panel.getByText("One class at a time.", { exact: true }).waitFor();
   await startSync(skyward, panel);
   await panel.getByText("Missing quiz", { exact: true }).waitFor();
-  await panel.getByText("Unscored worksheet", { exact: true }).waitFor();
-  await panel.getByText("START HERE / MISSING", { exact: true }).waitFor();
+  await panel.bringToFront();
+  const button = name => panel.getByRole("button", { name, exact: true });
+  const text = value => panel.getByText(value, { exact: true });
+  const absent = text("Absent in Skyward");
+  await text("Unscored worksheet").waitFor();
+  await text("START HERE / MISSING").waitFor();
+  await absent.waitFor();
+  assert.equal(await button("Details for Unscored worksheet").count(), 0);
+  await button("Show missing only (2)").click();
+  await text("Unscored worksheet").waitFor({ state: "hidden" });
+  await text("Later missing worksheet").waitFor();
+  await button("Show all work (3)").click();
   const project = panel.getByText("Café project", { exact: true });
   const algebra = panel.getByText("Algebra test", { exact: true });
   assert.equal(await project.count(), 0);
@@ -72,10 +82,18 @@ test("the packaged extension keeps saved work through cancellation and clears it
   await search.fill("  CAFÉ  ");
   await algebra.waitFor({ state: "hidden" });
   await project.waitFor();
-  assert.equal(await panel.getByText("Missing quiz", { exact: true }).count(), 0);
+  await absent.waitFor();
+  await button("Details for Café project").click();
+  await text("Attempts: 0").waitFor();
+  assert.equal(await panel.getByText(/^Letter grade:/).count(), 0);
+  assert.equal(await text("Missing quiz").count(), 0);
   await search.fill("TeSt");
   await project.waitFor({ state: "hidden" });
   await algebra.waitFor();
+  assert.equal(await absent.count(), 0);
+  await button("Details for Algebra test").click();
+  await text("Letter grade: A-").waitFor();
+  await text("Attempts: 2 / 3").waitFor();
   await search.fill("no match");
   await panel.getByText("No graded assignments match your search.", { exact: true }).waitFor();
   await search.fill("");
@@ -94,11 +112,13 @@ test("the packaged extension keeps saved work through cancellation and clears it
   await panel.getByRole("button", { name: "Cancel sync" }).click();
   await panel.getByText("Sync cancelled. Saved grades kept.", { exact: true }).waitFor();
   await skyward.locator("iframe").waitFor({ state: "detached" });
+  await panel.bringToFront();
   await panel.reload();
-  await panel.getByText("Missing quiz", { exact: true }).waitFor();
-  await panel.getByText("IN PROGRESS", { exact: true }).waitFor();
+  await text("Missing quiz").waitFor();
+  await text("IN PROGRESS").waitFor();
+  await text("Missing in Skyward").waitFor();
 
-  await panel.getByRole("button", { name: "Settings and help" }).click();
+  await button("Settings and help").click();
   const confirm = panel.waitForEvent("dialog").then(dialog => dialog.accept());
   await Promise.all([panel.getByRole("button", { name: "Clear saved report" }).click(), confirm]);
   await panel.getByText("One class at a time.", { exact: true }).waitFor();
